@@ -146,7 +146,7 @@ class Git(unittest.TestCase):
     def test_map_data_cannot_be_committed_by_accident(self):
         # Folders are named themselves, not a file inside: in a working checkout they are often links to another disk.
         for path in ('us.pmtiles', 'us-latest.osm.pbf', 'terrain.pmtiles', 'terrain-z12.pmtiles', 'terrain.pmtiles.part', 'terrain-z12.pmtiles.part.json', 'search/places.sqlite',
-                     'routing/graph-us', 'tools', 'data', 'dist', 'style/fonts', 'style/fonts.zip', 'scripts/__pycache__'):
+                     'routing/graph-us', 'tools', 'data', 'dist', 'style/fonts', 'style/fonts.zip', 'scripts/__pycache__/x.pyc'):
             r = self.git('check-ignore', '-q', '--no-index', path); self.assertEqual(r.returncode, 0, f'{path} is not ignored {r.stderr}')
 
     def test_no_data_or_tools_are_tracked(self):

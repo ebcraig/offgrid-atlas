@@ -47,7 +47,7 @@ and `terrain-z12.pmtiles` (4.7 and 14.3 GB downloads). These are ignored by git,
 | `style/` | OSM Bright style. `osm-bright-viewer.json` is the browser's copy, `osm-bright-tileserver.json` is tileserver-gl's |
 | `Dockerfile`, `routing/Dockerfile`, `routing/entrypoint.sh`, `compose.yaml` | The two images and how they run together |
 | `tests/` | Unit tests, standard library only. They start the real server on a spare port against temporary folders, and feed the scripts from local stand-ins: no map data, no network |
-| `.github/workflows/tests.yml` | CI: the unit tests on Python 3.9 and the newest, on Linux and macOS |
+| `.github/workflows/tests.yml` | CI: the unit tests on Linux and macOS with the newest Python, and on macOS with 3.9 |
 | `.github/workflows/container.yml` | CI: builds both images and tests them end to end with compose |
 | `bootstrap.sh` | Pinned, checksum-verified downloads of tools and fonts |
 | `docs/reference.md` | Flags, files, measured numbers, the HTTP API |
