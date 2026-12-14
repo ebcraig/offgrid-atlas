@@ -12,6 +12,12 @@ The MIT licence in `LICENSE` covers the files written for this project: everythi
 | `style/osm-bright-gl-style-master/`, `style/osm-bright-*.json`, `style/sprites/` | OSM Bright GL style (the two JSON files are copies with local source, font and sprite paths) | Code BSD 3-Clause, design CC-BY 4.0; full text in `style/osm-bright-gl-style-master/LICENSE.md`. Copyright MapTiler.com and OpenMapTiles contributors; derived from Mapbox Open Styles |
 | `routing/config-example-11.1.yml` | GraphHopper's example config | Apache 2.0 |
 
+Full licence texts for the pieces above are in `licenses/`. `routing/config.yml` is a modified copy of GraphHopper's
+example config and stays under Apache 2.0 alongside it.
+
+The viewer shows the credit "© OpenMapTiles © OpenStreetMap contributors" in the corner of the map, as both
+licences ask. Keep it there if you change the page, and add the same line next to any map you print or export.
+
 ## Downloaded by `bootstrap.sh` (not in the repository)
 
 | What | Licence |

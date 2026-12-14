@@ -48,7 +48,7 @@ button.on{background:#dbe9ff;border-color:#5a8ad8}
 <div id="map"></div>
 <script>
 const protocol=new pmtiles.Protocol(); maplibregl.addProtocol('pmtiles',protocol.tile);
-const map=new maplibregl.Map({container:'map',style:'../style/osm-bright-viewer.json',center:[-98.58,39.83],zoom:4,transformRequest:u=>({url:u.replace('http://localhost:8765',location.origin)}),hash:true,maxZoom:20});
+const map=new maplibregl.Map({container:'map',style:'../style/osm-bright-viewer.json',center:[-98.58,39.83],zoom:4,attributionControl:{compact:false},transformRequest:u=>({url:u.replace('http://localhost:8765',location.origin)}),hash:true,maxZoom:20});
 map.addControl(new maplibregl.NavigationControl(),'top-right'); map.addControl(new maplibregl.ScaleControl({unit:'imperial'}));
 map.on('mousemove',e=>{document.getElementById('pos').textContent=e.lngLat.lat.toFixed(5)+', '+e.lngLat.lng.toFixed(5);});
 const $=id=>document.getElementById(id);

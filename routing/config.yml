@@ -1,4 +1,6 @@
 # GraphHopper config for the offline US router (scripts/graphhopper.sh). Based on config-example-11.1.yml.
+# config-example-11.1.yml is GraphHopper's own example (Apache License 2.0, licenses/GraphHopper-Apache-2.0.txt);
+# this file is a modified copy: US data path, car and foot profiles, the encoded values those need, local ports.
 graphhopper:
   datareader.file: ../us-latest.osm.pbf
   graph.location: graph-us
