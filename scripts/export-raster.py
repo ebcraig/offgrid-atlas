@@ -21,6 +21,11 @@ def point_in_poly(lon,lat,ring):
         x1,y1=ring[i]; x2,y2=ring[(i+1)%n]
         if ((y1>lat)!=(y2>lat)) and (lon < (x2-x1)*(lat-y1)/(y2-y1+1e-18)+x1): c=not c
     return c
+def edge_hits_tile(p,q,x,y,z):
+    s,w,n,e=tile_bounds(x,y,z)
+    if any(w<=lo<=e and s<=la<=n for lo,la in (p,q)): return True
+    c=((w,s),(e,s),(e,n),(w,n)); side=lambda a,b,pt: (b[0]-a[0])*(pt[1]-a[1])-(b[1]-a[1])*(pt[0]-a[0])>0
+    return any(side(c[i],c[(i+1)%4],p)!=side(c[i],c[(i+1)%4],q) and side(p,q,c[i])!=side(p,q,c[(i+1)%4]) for i in range(4))
 polys=[]
 if a.bbox:
     S,W,N,E=a.bbox; polys=[[(W,S),(E,S),(E,N),(W,N)]]
@@ -49,7 +54,8 @@ elif a.route:
     polys=[left+right[::-1]]
 else:
     sys.exit('give --bbox, --geojson or --route/--name')
-# enumerate tiles whose center (or any corner) falls inside a polygon
+# enumerate the tiles a polygon touches: those with their center or a corner inside it, and those its outline passes
+# through, which is every tile there is when the area is smaller than one tile
 tiles=set()
 for ring in polys:
     lons=[p[0] for p in ring]; lats=[p[1] for p in ring]
@@ -59,6 +65,9 @@ for ring in polys:
             for y in range(y1,y2+1):
                 s,w,n_,e=tile_bounds(x,y,z); cx,cy=(w+e)/2,(s+n_)/2
                 if point_in_poly(cx,cy,ring) or any(point_in_poly(lo,la,ring) for lo,la in ((w,s),(e,s),(e,n_),(w,n_))): tiles.add((z,x,y))
+        for i,p in enumerate(ring):
+            q=ring[(i+1)%len(ring)]; (xa,ya),(xb,yb)=tile_xy(p[1],p[0],z),tile_xy(q[1],q[0],z)
+            tiles.update((z,x,y) for x in range(min(xa,xb),max(xa,xb)+1) for y in range(min(ya,yb),max(ya,yb)+1) if edge_hits_tile(p,q,x,y,z))
 tiles=sorted(tiles); print(f"{len(tiles)} tiles, zooms {a.zooms[0]}-{a.zooms[1]}; ~{len(tiles)*5/1024:.0f} MB download, ~{len(tiles)*8/1024:.0f} MB on a 4 KB-cluster card")
 out=os.path.join(a.out,'tiles'); os.makedirs(out,exist_ok=True)
 def fetch(t):
