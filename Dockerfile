@@ -1,6 +1,7 @@
 # offgrid-atlas: the browser map, the search API and the /route proxy in one small image. No map data inside.
 #   docker run --rm -p 127.0.0.1:8765:8765 -v /path/to/data:/data:ro ghcr.io/ebcraig/offgrid-atlas
-# /data/us.pmtiles is required; /data/search/places.sqlite turns search on. See docs/reference.md, "The containers".
+# /data/us.pmtiles is the street map, /data/terrain.pmtiles the terrain (either or both; /data/terrain-z12.pmtiles
+# adds detail to the terrain); /data/search/places.sqlite turns search on. See docs/reference.md, "The containers".
 # Directions come from a second image, routing/Dockerfile; compose.yaml runs the two together.
 
 FROM python:3.13-slim AS fonts
@@ -19,18 +20,18 @@ PY
 
 FROM python:3.13-slim
 LABEL org.opencontainers.image.source="https://github.com/ebcraig/offgrid-atlas" \
-      org.opencontainers.image.description="A whole-US map that runs offline: browser viewer and search. Bring your own us.pmtiles." \
+      org.opencontainers.image.description="A whole-US map that runs offline: browser viewer and search. Bring your own us.pmtiles, terrain.pmtiles or both." \
       org.opencontainers.image.licenses="MIT"
 WORKDIR /atlas
 COPY viewer/ viewer/
 COPY style/ style/
-COPY scripts/range_server.py scripts/searchlib.py scripts/
+COPY scripts/range_server.py scripts/searchlib.py scripts/pmtileslib.py scripts/
 COPY LICENSE NOTICE.md DATA.md ./
 COPY licenses/ licenses/
 COPY --from=fonts /fonts/ style/fonts/
 COPY --from=fonts /fonts-license/ licenses/
 # The server serves /atlas; the map data is mounted at /data and linked in where the viewer expects it.
-RUN mkdir -p search && ln -s /data/us.pmtiles us.pmtiles && ln -s /data/search/places.sqlite search/places.sqlite
+RUN mkdir -p search && ln -s /data/us.pmtiles us.pmtiles && ln -s /data/terrain.pmtiles terrain.pmtiles && ln -s /data/terrain-z12.pmtiles terrain-z12.pmtiles && ln -s /data/search/places.sqlite search/places.sqlite
 ENV HOST=0.0.0.0 PYTHONUNBUFFERED=1
 EXPOSE 8765
 VOLUME /data
