@@ -84,12 +84,23 @@ Any other [Geofabrik](https://download.geofabrik.de/) extract works the same way
 
 ## Check your change
 
-There is no unit-test suite. There are quick checks, and CI runs the containers end to end.
+Run the unit tests. They need nothing but Python 3.9 or newer, take about ten seconds, and write only to
+temporary folders, so they are safe in a checkout that holds real data:
 
 ```sh
-for f in bootstrap.sh scripts/*.sh routing/entrypoint.sh; do bash -n "$f"; done
-python3 -m py_compile scripts/*.py
+python3 -m unittest discover -s tests
+python3 -m unittest discover -s tests -p 'test_server.py' -v     # one file, with names
 ```
+
+They start the real server on a spare port, read and write small PMTiles archives, rank a handful of places,
+fetch "terrain" from a local stand-in for the planet archive, export tiles from a stand-in tile server, and
+check the rules in [AGENTS.md](AGENTS.md#invariants) that can be read from the files: nothing loaded from another
+machine, pinned downloads, the lists of image files. If you fix a bug or add a feature in a script, add a test
+beside the others in `tests/`. CI runs them on Linux and macOS for every pull request, and separately builds the
+containers and runs them end to end.
+
+The tests do not open a browser, do not run the shell scripts and never see real map data, so the rest is by
+hand.
 
 With the viewer running, these should answer (the middle two need the search index and the routing engine, the
 last one `terrain.pmtiles`):
