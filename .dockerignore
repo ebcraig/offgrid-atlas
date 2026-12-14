@@ -6,6 +6,7 @@ style/fonts
 style/*.zip
 !scripts/range_server.py
 !scripts/searchlib.py
+!scripts/pmtileslib.py
 !LICENSE
 !NOTICE.md
 !DATA.md

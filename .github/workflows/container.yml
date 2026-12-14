@@ -6,9 +6,9 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths: [Dockerfile, .dockerignore, compose.yaml, "viewer/**", "style/**", scripts/range_server.py, scripts/searchlib.py, routing/Dockerfile, routing/.dockerignore, routing/entrypoint.sh, routing/config.yml, .github/workflows/container.yml]
+    paths: [Dockerfile, .dockerignore, compose.yaml, "viewer/**", "style/**", scripts/range_server.py, scripts/searchlib.py, scripts/pmtileslib.py, routing/Dockerfile, routing/.dockerignore, routing/entrypoint.sh, routing/config.yml, .github/workflows/container.yml]
   pull_request:
-    paths: [Dockerfile, .dockerignore, compose.yaml, "viewer/**", "style/**", scripts/range_server.py, scripts/searchlib.py, routing/Dockerfile, routing/.dockerignore, routing/entrypoint.sh, routing/config.yml, .github/workflows/container.yml]
+    paths: [Dockerfile, .dockerignore, compose.yaml, "viewer/**", "style/**", scripts/range_server.py, scripts/searchlib.py, scripts/pmtileslib.py, routing/Dockerfile, routing/.dockerignore, routing/entrypoint.sh, routing/config.yml, .github/workflows/container.yml]
   workflow_dispatch:
 
 permissions:
@@ -64,6 +64,19 @@ jobs:
           db.execute("insert into meta values('built', '2026-01-01 00:00:00')")
           db.commit()
           PY
+          # A stand-in elevation archive: three made-up tiles, written with the library the server reads it with.
+          python3 - <<'PY'
+          import sys; sys.path.insert(0, 'scripts'); import pmtileslib as pm
+          def write(path, tiles, minzoom, maxzoom):
+              with open(path, 'w+b') as f:
+                  f.write(b'\0' * pm.ROOT_MAX); entries = []; pos = 0
+                  for tid, body in sorted((pm.tile_id(*zxy), body) for zxy, body in tiles.items()):
+                      f.write(body); entries.append((tid, 1, pos, len(body))); pos += len(body)
+                  pm.finish(f, entries, {'tile_type': 4, 'min_zoom': minzoom, 'max_zoom': maxzoom, 'bounds': [-180, -85, 180, 85]}, {'encoding': 'terrarium'})
+          write('data/terrain.pmtiles', {(0, 0, 0): b'RIFF-root', (1, 0, 0): b'RIFF-northwest', (1, 1, 1): b'RIFF-southeast'}, 0, 1)
+          # The detail pack is a second file holding only the next zoom level; the server must stack the two.
+          write('data/terrain-z12.pmtiles', {(2, 3, 3): b'RIFF-detail'}, 2, 2)
+          PY
           # A real routing graph with nothing to download: a 12 x 12 grid of named streets about 220 m apart
           # (GraphHopper drops networks of fewer than 200 edges), imported by the routing image itself.
           python3 - <<'PY'
@@ -99,9 +112,15 @@ jobs:
           curl -fsS -o /dev/null http://127.0.0.1:8765/style/osm-bright-viewer.json
           curl -fsS -o /dev/null "http://127.0.0.1:8765/style/fonts/Noto%20Sans%20Regular/0-255.pbf"
           curl -fsS -o /dev/null http://127.0.0.1:8765/style/sprites/sprite.json
+          curl -fsS -o /dev/null http://127.0.0.1:8765/viewer/vendor/maplibre-contour.js
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Range: bytes=0-1023' http://127.0.0.1:8765/us.pmtiles)" = 206
           test "$(curl -s -H 'Range: bytes=0-1023' http://127.0.0.1:8765/us.pmtiles | wc -c)" = 1024
           curl -fsS "http://127.0.0.1:8765/search?q=testville" | grep -q Testville
+          grep -q '"terrain": {"maxzoom": 2, "bounds": \[-180.0, -85.0, 180.0, 85.0\]}' status.json
+          test "$(curl -fsS http://127.0.0.1:8765/terrain/2/3/3.webp)" = RIFF-detail
+          test "$(curl -fsS http://127.0.0.1:8765/terrain/1/1/1.webp)" = RIFF-southeast
+          test "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' http://127.0.0.1:8765/terrain/0/0/0.webp)" = "200 image/webp"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8765/terrain/1/1/0.webp)" = 404
 
           # Directions through the viewer's /route proxy: corner to corner of the test town, by car and on foot.
           for profile in car foot; do

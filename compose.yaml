@@ -4,11 +4,13 @@
 #
 # It reads the map data from this folder, or from ATLAS_DATA=/some/folder, mounted read-only:
 #
-#   us.pmtiles                the map                required
+#   us.pmtiles                the street map         either of these two is a map;
+#   terrain.pmtiles           elevation              both gives the street map a Terrain switch
+#   terrain-z12.pmtiles       more elevation         optional: doubles the terrain's detail
 #   search/places.sqlite      the search index       optional: turns the search box on
 #   routing/graph-us/         the routing graph      optional: turns directions on
 #
-# DATA.md says where to get all three. Nothing here is reachable from outside your own machine.
+# DATA.md says where to get them. Nothing here is reachable from outside your own machine.
 services:
   # The browser map, the search API and the /route proxy.
   atlas:
