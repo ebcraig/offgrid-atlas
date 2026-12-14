@@ -7,8 +7,8 @@ same ground at a friendlier pace.
 
 offgrid-atlas serves a map of the whole United States from local files, with search, directions and tile
 export, and no network at run time. It is glue around Planetiler, MapLibre GL JS, PMTiles, SQLite FTS5 and
-GraphHopper. There is no package manifest, no build step and no test framework: the code is bash, Python and
-one HTML file.
+GraphHopper. There is no package manifest and no build step: the code is bash, Python and one HTML file. The
+tests in `tests/` use `unittest` from the standard library.
 
 ## Do not destroy the data
 
@@ -46,6 +46,8 @@ and `terrain-z12.pmtiles` (4.7 and 14.3 GB downloads). These are ignored by git,
 | `scripts/make-torrent.py`, `torrents/` | Packaging of the prebuilt data |
 | `style/` | OSM Bright style. `osm-bright-viewer.json` is the browser's copy, `osm-bright-tileserver.json` is tileserver-gl's |
 | `Dockerfile`, `routing/Dockerfile`, `routing/entrypoint.sh`, `compose.yaml` | The two images and how they run together |
+| `tests/` | Unit tests, standard library only. They start the real server on a spare port against temporary folders, and feed the scripts from local stand-ins: no map data, no network |
+| `.github/workflows/tests.yml` | CI: the unit tests on Python 3.9 and the newest, on Linux and macOS |
 | `.github/workflows/container.yml` | CI: builds both images and tests them end to end with compose |
 | `bootstrap.sh` | Pinned, checksum-verified downloads of tools and fonts |
 | `docs/reference.md` | Flags, files, measured numbers, the HTTP API |
@@ -64,9 +66,12 @@ docker compose up -d --build             # both containers from this checkout (A
 Before you call a change done:
 
 ```sh
-for f in bootstrap.sh scripts/*.sh routing/entrypoint.sh; do bash -n "$f"; done
-python3 -m py_compile scripts/*.py
+python3 -m unittest discover -s tests    # about ten seconds; safe beside real data, it writes only to temporary folders
 ```
+
+That covers the syntax of every script, the server's routes, the PMTiles code, search ranking, the terrain
+builder, tile export, torrents, and most of the invariants below. Add a test with a fix or a feature in any of
+those. It does not cover the viewer in a browser, the shell scripts' behavior or the real data.
 
 Then exercise what you touched against a running server: the `curl` checks in
 [CONTRIBUTING.md](CONTRIBUTING.md#check-your-change), and for viewer changes load the page and read the
@@ -94,7 +99,7 @@ could not run. Stop any server you started.
 
 - **Search normalization lives in two places.** `norm` and `ABBR` exist in both `scripts/searchlib.py` (query
   side) and `scripts/build-search.py` (index side). A change to one without the other, or without rebuilding
-  the index, quietly breaks matching.
+  the index, quietly breaks matching. The tests catch the first; nothing catches the second.
 - **The style has `http://localhost:8765` baked in** for glyphs and sprites. `transformRequest` in the viewer
   rewrites it to the page's own origin; keep that when you touch map setup.
 - **Terrain is two files that stack.** `terrain.pmtiles` is the base and `terrain-z12.pmtiles` an add-on with
@@ -112,7 +117,8 @@ could not run. Stop any server you started.
   `startMap()` loads it after `/status` and, when there is no street map, strips it to the background so
   nothing requests the missing file. Test all three cases when you touch map setup.
 - **Three lists name the files the viewer image needs:** `COPY` lines in `Dockerfile`, the allow-list in
-  `.dockerignore`, and `paths:` in the workflow (twice). Add a file to all of them or CI will not see it.
+  `.dockerignore`, and `paths:` in the workflow (twice). Add a file to all of them or CI will not see it;
+  `tests/test_repo.py` fails when they disagree.
 - **`routing/.dockerignore` is an allow-list too**, because a built 13 GB graph can sit in that folder.
 - **GraphHopper writes a lock file beside the graph even to read it.** `routing/entrypoint.sh` links the
   graph into a scratch folder so `/data` can stay read-only. Do not "simplify" that away.

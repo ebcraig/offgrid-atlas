@@ -38,6 +38,7 @@ style/                       OSM Bright style and sprites; fonts land in style/f
 search/tags-filter.txt       which OpenStreetMap tags go into the search index
 tileserver-config.json       tileserver-gl config
 torrents/                    .torrent files and SHA-256 sums for the prebuilt data
+tests/                       unit tests: python3 -m unittest discover -s tests
 
 not in git, created or downloaded locally:
 us-latest.osm.pbf            raw OpenStreetMap for the US, 12 GB
