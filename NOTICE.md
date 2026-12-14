@@ -9,6 +9,7 @@ The MIT license in `LICENSE` covers the files written for this project: everythi
 |---|---|---|
 | `viewer/vendor/maplibre-gl.js`, `maplibre-gl.css` | MapLibre GL JS 4.7.1 | BSD 3-Clause, https://github.com/maplibre/maplibre-gl-js/blob/v4.7.1/LICENSE.txt |
 | `viewer/vendor/pmtiles.js` | PMTiles 3.2.1 | BSD 3-Clause, https://github.com/protomaps/PMTiles/blob/main/LICENSE |
+| `viewer/vendor/maplibre-contour.js` | maplibre-contour 0.2.0 (`dist/index.min.js` from the npm package, unmodified) | BSD 3-Clause, https://github.com/onthegomap/maplibre-contour/blob/main/LICENSE |
 | `style/osm-bright-gl-style-master/`, `style/osm-bright-*.json`, `style/sprites/` | OSM Bright GL style (the two JSON files are copies with local source, font and sprite paths) | Code BSD 3-Clause, design CC-BY 4.0; full text in `style/osm-bright-gl-style-master/LICENSE.md`. Copyright MapTiler.com and OpenMapTiles contributors; derived from Mapbox Open Styles |
 | `routing/config-example-11.1.yml` | GraphHopper's example config | Apache 2.0 |
 
@@ -17,6 +18,7 @@ example config and stays under Apache 2.0 alongside it.
 
 The viewer shows the credit "© OpenMapTiles © OpenStreetMap contributors" in the corner of the map, as both
 licenses ask. Keep it there if you change the page, and add the same line next to any map you print or export.
+With Terrain on, the corner also credits "© Mapterhorn", the source of the elevation tiles.
 
 ## Downloaded by `bootstrap.sh` (not in the repository)
 
@@ -33,4 +35,5 @@ Installed separately by you: tileserver-gl (BSD 2-Clause), osmium-tool (GPL 3; r
 
 See `DATA.md`. In short: map data © OpenStreetMap contributors, Open Database License (ODbL) 1.0. The vector
 tiles follow the OpenMapTiles schema (© OpenMapTiles, CC-BY 4.0). Planetiler's low-zoom layers use Natural Earth
-(public domain).
+(public domain). The optional elevation tiles come from Mapterhorn, which builds them from open elevation data
+(in the US, the USGS 3D Elevation Program, public domain).
