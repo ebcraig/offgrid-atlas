@@ -1,13 +1,14 @@
 name: container
 
-# Builds the viewer image, proves it serves, and publishes it to ghcr.io on pushes to main and on v* tags.
+# Builds the viewer image and the routing image, brings both up with compose.yaml against a small real dataset,
+# and publishes them to ghcr.io on pushes to main and on v* tags.
 on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths: [Dockerfile, .dockerignore, "viewer/**", "style/**", scripts/range_server.py, scripts/searchlib.py, .github/workflows/container.yml]
+    paths: [Dockerfile, .dockerignore, compose.yaml, "viewer/**", "style/**", scripts/range_server.py, scripts/searchlib.py, routing/Dockerfile, routing/.dockerignore, routing/entrypoint.sh, routing/config.yml, .github/workflows/container.yml]
   pull_request:
-    paths: [Dockerfile, .dockerignore, "viewer/**", "style/**", scripts/range_server.py, scripts/searchlib.py, .github/workflows/container.yml]
+    paths: [Dockerfile, .dockerignore, compose.yaml, "viewer/**", "style/**", scripts/range_server.py, scripts/searchlib.py, routing/Dockerfile, routing/.dockerignore, routing/entrypoint.sh, routing/config.yml, .github/workflows/container.yml]
   workflow_dispatch:
 
 permissions:
@@ -19,25 +20,38 @@ jobs:
     permissions:
       contents: read
       packages: write
+    env:
+      # Publish from main and from release tags only; pull requests and other branches build and test.
+      PUBLISH: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
 
-      - name: Build for this runner
+      # Tagged with the names compose.yaml uses, so that the test below runs exactly these builds.
+      - name: Build the viewer image for this runner
         uses: docker/build-push-action@v6
         with:
           context: .
           load: true
-          tags: offgrid-atlas:test
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          tags: ghcr.io/ebcraig/offgrid-atlas:latest
+          cache-from: type=gha,scope=atlas
+          cache-to: type=gha,mode=max,scope=atlas
 
-      - name: Smoke test
+      - name: Build the routing image for this runner
+        uses: docker/build-push-action@v6
+        with:
+          context: routing
+          load: true
+          tags: ghcr.io/ebcraig/offgrid-atlas-routing:latest
+          cache-from: type=gha,scope=routing
+          cache-to: type=gha,mode=max,scope=routing
+
+      - name: Test data
         run: |
           set -euo pipefail
           mkdir -p data/search
-          # A stand-in data file: the server must answer byte ranges on it, as the viewer needs for us.pmtiles.
+          # A stand-in map file: the server must answer byte ranges on it, as the viewer needs for us.pmtiles.
           head -c 1048576 /dev/urandom > data/us.pmtiles
           python3 - <<'PY'
           import sqlite3
@@ -50,10 +64,22 @@ jobs:
           db.execute("insert into meta values('built', '2026-01-01 00:00:00')")
           db.commit()
           PY
-          docker run -d --name atlas -p 127.0.0.1:8765:8765 -v "$PWD/data:/data:ro" offgrid-atlas:test
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/status >/dev/null 2>&1 && break; sleep 1; done
+          # A real routing graph, small: Monaco, imported by the routing image itself.
+          curl -fsSL --retry 3 -o data/us-latest.osm.pbf https://download.geofabrik.de/europe/monaco-latest.osm.pbf
+          docker run --rm --user "$(id -u):$(id -g)" -e HEAP=1g -v "$PWD/data:/data" ghcr.io/ebcraig/offgrid-atlas-routing:latest import
+          test -f data/routing/graph-us/properties
+
+      - name: Bring it all up with compose
+        run: |
+          set -euo pipefail
+          export ATLAS_DATA="$PWD/data"
+          docker compose up -d --no-build --pull never --wait --wait-timeout 240
+          docker compose ps
+
           curl -fsS http://127.0.0.1:8765/status | tee status.json
+          grep -q '"tiles": true' status.json
           grep -q '"search": true' status.json
+          grep -q '"routing": true' status.json
           curl -fsS -o /dev/null http://127.0.0.1:8765/viewer/
           curl -fsS -o /dev/null http://127.0.0.1:8765/style/osm-bright-viewer.json
           curl -fsS -o /dev/null "http://127.0.0.1:8765/style/fonts/Noto%20Sans%20Regular/0-255.pbf"
@@ -61,14 +87,34 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Range: bytes=0-1023' http://127.0.0.1:8765/us.pmtiles)" = 206
           test "$(curl -s -H 'Range: bytes=0-1023' http://127.0.0.1:8765/us.pmtiles | wc -c)" = 1024
           curl -fsS "http://127.0.0.1:8765/search?q=testville" | grep -q Testville
-          test "$(docker exec atlas id -un)" = nobody
-          docker logs atlas
-          docker rm -f atlas
 
-      - name: Image names
+          # Directions through the viewer's /route proxy: the casino to the palace, by car and on foot.
+          for profile in car foot; do
+            curl -fsS "http://127.0.0.1:8765/route?point=43.7396,7.4276&point=43.7314,7.4203&profile=$profile" > route.json
+            python3 -c "import json; p = json.load(open('route.json'))['paths'][0]; assert p['distance'] > 500 and p['instructions'], p; print('$profile', round(p['distance']), 'm,', len(p['instructions']), 'steps')"
+          done
+
+          # Neither container runs as root, and the data is read-only to both.
+          test "$(docker compose exec -T atlas id -un)" = nobody
+          test "$(docker compose exec -T routing id -un)" = nobody
+          if docker compose exec -T routing touch /data/written 2>/dev/null; then echo "/data is writable"; exit 1; fi
+          docker compose logs --no-color --tail 40
+          docker compose down
+
+      - name: Routing waits when there is no graph
+        run: |
+          set -euo pipefail
+          mkdir empty
+          docker run -d --name waiting -v "$PWD/empty:/data:ro" ghcr.io/ebcraig/offgrid-atlas-routing:latest
+          sleep 5
+          docker logs waiting | grep -q 'no routing graph'
+          test "$(docker inspect -f '{{.State.Running}}' waiting)" = true
+          docker rm -f waiting
+
+      - name: Image names (viewer)
         id: meta
-        if: github.event_name != 'pull_request'
-        uses: docker/metadata-action@v5
+        if: env.PUBLISH == 'true'
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
@@ -76,16 +122,27 @@ jobs:
             type=semver,pattern={{version}}
             type=sha,format=short
 
+      - name: Image names (routing)
+        id: meta-routing
+        if: env.PUBLISH == 'true'
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}-routing
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=sha,format=short
+
       - name: Log in to ghcr.io
-        if: github.event_name != 'pull_request'
-        uses: docker/login-action@v3
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Publish (amd64 and arm64)
-        if: github.event_name != 'pull_request'
+      - name: Publish the viewer image (amd64 and arm64)
+        if: env.PUBLISH == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -93,4 +150,15 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
+          cache-from: type=gha,scope=atlas
+
+      - name: Publish the routing image (amd64 and arm64)
+        if: env.PUBLISH == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: routing
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta-routing.outputs.tags }}
+          labels: ${{ steps.meta-routing.outputs.labels }}
+          cache-from: type=gha,scope=routing

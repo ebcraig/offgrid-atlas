@@ -1,16 +1,35 @@
-# docker compose up     then open http://localhost:8765/viewer/
-# Reads us.pmtiles (and search/places.sqlite, if present) from this checkout, or from ATLAS_DATA=/some/folder.
+# The whole atlas in one command:
+#
+#   docker compose up -d        then open http://localhost:8765/viewer/
+#
+# It reads the map data from this folder, or from ATLAS_DATA=/some/folder, mounted read-only:
+#
+#   us.pmtiles                the map                required
+#   search/places.sqlite      the search index       optional: turns the search box on
+#   routing/graph-us/         the routing graph      optional: turns directions on
+#
+# DATA.md says where to get all three. Nothing here is reachable from outside your own machine.
 services:
+  # The browser map, the search API and the /route proxy.
   atlas:
     image: ghcr.io/ebcraig/offgrid-atlas:latest
     build: .
+    pull_policy: missing
     ports:
-      - "127.0.0.1:8765:8765"
+      - "127.0.0.1:${ATLAS_PORT:-8765}:8765"
     volumes:
       - "${ATLAS_DATA:-.}:/data:ro"
     environment:
-      # Directions: run scripts/graphhopper.sh serve on the host. Remove this line if you do not use them.
-      GRAPHHOPPER_URL: "http://host.docker.internal:8989"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      GRAPHHOPPER_URL: "http://routing:8989"
+    restart: unless-stopped
+
+  # Directions: GraphHopper, car and foot. With no routing graph it waits for one and the map works without it.
+  routing:
+    image: ghcr.io/ebcraig/offgrid-atlas-routing:latest
+    build: ./routing
+    pull_policy: missing
+    volumes:
+      - "${ATLAS_DATA:-.}:/data:ro"
+    environment:
+      HEAP: "${ROUTING_HEAP:-2g}"
     restart: unless-stopped

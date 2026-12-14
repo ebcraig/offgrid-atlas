@@ -1,0 +1,4 @@
+# The image needs two small files. A built routing graph in this folder is 13 GB.
+*
+!config.yml
+!entrypoint.sh

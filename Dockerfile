@@ -1,6 +1,7 @@
 # offgrid-atlas: the browser map, the search API and the /route proxy in one small image. No map data inside.
 #   docker run --rm -p 127.0.0.1:8765:8765 -v /path/to/data:/data:ro ghcr.io/ebcraig/offgrid-atlas
-# /data/us.pmtiles is required; /data/search/places.sqlite turns search on. See README.md, "The Container".
+# /data/us.pmtiles is required; /data/search/places.sqlite turns search on. See docs/reference.md, "The containers".
+# Directions come from a second image, routing/Dockerfile; compose.yaml runs the two together.
 
 FROM python:3.13-slim AS fonts
 # Glyphs for the three font stacks the OSM Bright style uses, from OpenMapTiles fonts v2.0 (Noto Sans, SIL OFL 1.1).
