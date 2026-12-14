@@ -1,10 +1,10 @@
 <!doctype html><html><head><meta charset="utf-8"><title>US offline map (us.pmtiles)</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="vendor/maplibre-gl.css"><script src="vendor/maplibre-gl.js"></script><script src="vendor/pmtiles.js"></script>
+<link rel="stylesheet" href="vendor/maplibre-gl.css"><script src="vendor/maplibre-gl.js"></script><script src="vendor/pmtiles.js"></script><script src="vendor/maplibre-contour.js"></script>
 <style>
 html,body,#map{height:100%;margin:0;font:13px system-ui}
 #panel{position:absolute;top:10px;left:10px;z-index:3;width:340px;background:#fff;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.35);padding:10px}
-#panel h1{font-size:14px;margin:0 0 6px}
+#panel h1{font-size:14px;margin:0 0 6px;display:flex;justify-content:space-between;align-items:center}
 .row{display:flex;gap:6px;align-items:center;margin:4px 0}
 .row input[type=text]{flex:1;padding:5px 6px;border:1px solid #bbb;border-radius:4px;font:13px system-ui}
 button{padding:5px 8px;border:1px solid #999;border-radius:4px;background:#f4f4f4;cursor:pointer;font:12px system-ui}
@@ -24,7 +24,7 @@ button.on{background:#dbe9ff;border-color:#5a8ad8}
 </style></head>
 <body>
 <div id="panel">
-  <h1>Offline US map</h1>
+  <h1>Offline US map <button id="terrainbtn" class="hidden" title="Hillshade and contour lines">Terrain</button></h1>
   <div class="row"><input type="text" id="q" placeholder="place, road, address, lat,lon  or  A to B" autocomplete="off"><button id="dirbtn" title="Directions">Directions</button></div>
   <div class="results" id="qres"></div>
   <div id="dir" class="hidden">
@@ -48,12 +48,55 @@ button.on{background:#dbe9ff;border-color:#5a8ad8}
 <div id="map"></div>
 <script>
 const protocol=new pmtiles.Protocol(); maplibregl.addProtocol('pmtiles',protocol.tile);
-const map=new maplibregl.Map({container:'map',style:'../style/osm-bright-viewer.json',center:[-98.58,39.83],zoom:4,attributionControl:{compact:false},transformRequest:u=>({url:u.replace('http://localhost:8765',location.origin)}),hash:true,maxZoom:20});
+// The map starts without a style. /status says which data is here (street map, terrain or both) and startMap() fits the style to it.
+const map=new maplibregl.Map({container:'map',center:[-98.58,39.83],zoom:4,attributionControl:false,transformRequest:u=>({url:u.replace('http://localhost:8765',location.origin)}),hash:true,maxZoom:20});
 map.addControl(new maplibregl.NavigationControl(),'top-right'); map.addControl(new maplibregl.ScaleControl({unit:'imperial'}));
 map.on('mousemove',e=>{document.getElementById('pos').textContent=e.lngLat.lat.toFixed(5)+', '+e.lngLat.lng.toFixed(5);});
 const $=id=>document.getElementById(id);
 let services={search:false,routing:false};
-fetch('/status').then(r=>r.json()).then(s=>{services=s; $('status').textContent=(s.tiles===false?'no map yet: put us.pmtiles in place (DATA.md) · ':'')+(s.search?'search index: ready'+(s.search_meta&&s.search_meta.built?' ('+s.search_meta.built.slice(0,10)+')':''):'search index: not built')+' · routing: '+(s.routing?'ready':'engine not running');}).catch(()=>{$('status').textContent='served as plain files: search/routing need scripts/view.sh';});
+function startMap(s){
+  const streets=s.tiles!==false;
+  // Without us.pmtiles only the style's background, fonts and sprites are kept, so nothing asks for the missing file.
+  map.setStyle('../style/osm-bright-viewer.json',streets?{}:{transformStyle:(prev,next)=>Object.assign({},next,{sources:{},layers:next.layers.filter(l=>l.type==='background')})});
+  // Search results and routes are OpenStreetMap data even when the street map itself is not on screen.
+  map.addControl(new maplibregl.AttributionControl({compact:false,customAttribution:!streets&&(s.search||s.routing)?'© OpenStreetMap contributors':undefined}));
+}
+fetch('/status').then(r=>r.json()).then(s=>{services=s; startMap(s); initTerrain(); $('status').textContent=(s.tiles===false?(s.terrain?'terrain only: add us.pmtiles for roads and names (DATA.md) · ':'no map yet: put us.pmtiles or terrain.pmtiles in place (DATA.md) · '):'')+(s.search?'search index: ready'+(s.search_meta&&s.search_meta.built?' ('+s.search_meta.built.slice(0,10)+')':''):'search index: not built')+' · routing: '+(s.routing?'ready':'engine not running');}).catch(()=>{ if(!map.style) startMap({}); $('status').textContent='served as plain files: search/routing need scripts/view.sh';});
+
+// ---------- terrain: hillshade and contour lines, when terrain.pmtiles is in place ----------
+// One elevation source feeds both. maplibre-contour draws the contour lines in the browser from the same tiles
+// the hillshade uses, so there is nothing to precompute. Elevations are shown in feet.
+let demSource=null;
+function initTerrain(){
+  if(!services.terrain||!window.mlcontour) return;
+  demSource=new mlcontour.DemSource({url:location.origin+'/terrain/{z}/{x}/{y}.webp',encoding:'terrarium',maxzoom:services.terrain.maxzoom,sparse:true,worker:true,cacheSize:150});
+  demSource.setupMaplibre(maplibregl);
+  // The file has no tile for open sea or for places outside its region; that is not an error worth a console line.
+  map.on('error',e=>{ const m=String(e&&e.error&&e.error.message||''); if(!(m.includes('/terrain/')&&m.includes('404'))) console.error(e.error||e); });
+  $('terrainbtn').classList.remove('hidden'); $('terrainbtn').onclick=()=>setTerrain(!map.getLayer('hillshade'));
+  $('terrainbtn').title='Hillshade and contour lines, '+(services.terrain.maxzoom>=12?'high detail':'standard detail')+' (elevation data to zoom '+services.terrain.maxzoom+')';
+  // On at start if it was left on, and always when terrain is the only map there is.
+  let saved=false; try{ saved=localStorage.getItem('terrain')==='1'; }catch(e){}
+  if(saved||services.tiles===false){ if(map.isStyleLoaded()) setTerrain(true,false); else map.once('load',()=>setTerrain(true,false)); }
+}
+function setTerrain(on,remember=true){
+  $('terrainbtn').classList.toggle('on',on); if(remember) try{ localStorage.setItem('terrain',on?'1':''); }catch(e){}
+  if(!on){ for(const id of ['contour-labels','contour-lines','hillshade']) if(map.getLayer(id)) map.removeLayer(id); return; }
+  if(!map.getSource('dem')){
+    const bounds=services.terrain.bounds||[-180,-85.0511,180,85.0511];   // ask for nothing outside the file's region
+    map.addSource('dem',{type:'raster-dem',encoding:'terrarium',tiles:[demSource.sharedDemProtocolUrl],tileSize:512,bounds,maxzoom:services.terrain.maxzoom,attribution:'<a href="https://mapterhorn.com/attribution">© Mapterhorn</a>'});
+    // contour interval in feet by zoom: [minor, major]
+    map.addSource('contours',{type:'vector',tiles:[demSource.contourProtocolUrl({multiplier:3.28084,thresholds:{9:[500,2500],11:[200,1000],12:[100,500],14:[40,200]}})],bounds,maxzoom:15});
+    // Labels follow a smoothed copy of the major lines (two zoom levels coarser). At full detail the lines turn
+    // a little at every pixel and MapLibre finds no stretch straight enough to hold a label.
+    map.addSource('contour-labels',{type:'vector',tiles:[demSource.contourProtocolUrl({multiplier:3.28084,overzoom:2,thresholds:{9:[2500],11:[1000],12:[500],14:[200]}})],bounds,maxzoom:15});
+  }
+  // under the water and the roads, over the land cover; on top when there is no street map
+  const under=id=>map.getLayer(id)?id:undefined;
+  map.addLayer({id:'hillshade',type:'hillshade',source:'dem',paint:{'hillshade-exaggeration':0.4,'hillshade-shadow-color':'#4a4034','hillshade-highlight-color':'#ffffff','hillshade-accent-color':'#6b5b4b'}},under('waterway_tunnel'));
+  map.addLayer({id:'contour-lines',type:'line',source:'contours','source-layer':'contours',paint:{'line-color':'#8a6a44','line-opacity':['match',['get','level'],1,0.75,0.4],'line-width':['match',['get','level'],1,1.1,0.6]}},under('waterway_tunnel'));
+  map.addLayer({id:'contour-labels',type:'symbol',source:'contour-labels','source-layer':'contours',layout:{'symbol-placement':'line','text-size':10,'text-max-angle':70,'text-field':['concat',['number-format',['get','ele'],{}],' ft'],'text-font':['Noto Sans Regular']},paint:{'text-color':'#7a5a34','text-halo-color':'#fff','text-halo-width':1.2}},under('waterway-name'));
+}
 
 // ---------- search ----------
 let searchMarker=null, debounce=null;
