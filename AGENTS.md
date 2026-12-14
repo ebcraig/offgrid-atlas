@@ -13,13 +13,17 @@ one HTML file.
 ## Do not destroy the data
 
 A checkout may hold, or link to, about 30 GB of built data that takes hours and 40 GB of RAM to rebuild:
-`us.pmtiles`, `search/places.sqlite`, `routing/graph-us/`, `us-latest.osm.pbf`. These are ignored by git, so
+`us.pmtiles`, `search/places.sqlite`, `routing/graph-us/`, `us-latest.osm.pbf`, and perhaps `terrain.pmtiles`
+and `terrain-z12.pmtiles` (4.7 and 14.3 GB downloads). These are ignored by git, so
 `git status` will not show that you damaged them, and they are often symlinks to files elsewhere on disk.
 
 - **Never run these in a checkout that has real data, unless the user asked for a rebuild:**
   `scripts/build-tiles.sh` (overwrites `us.pmtiles` with `--force`, through a symlink too),
   `scripts/build-search.sh` (deletes and rebuilds `search/places.sqlite`),
-  `scripts/graphhopper.sh import` (writes `routing/graph-us/`), `./bootstrap.sh pbf` (12 GB download).
+  `scripts/graphhopper.sh import` (writes `routing/graph-us/`), `./bootstrap.sh pbf` (12 GB download),
+  `scripts/build-terrain.py` without `--out` (a 4.7 GB download that replaces `terrain.pmtiles`, or with
+  `--detail` a 14.3 GB one that replaces `terrain-z12.pmtiles`; `--dry-run` and a small `--bbox` with `--out`
+  in a scratch directory are safe).
 - To exercise them, make a second clone in a scratch directory and build the Washington, DC test atlas there
   ([recipe](CONTRIBUTING.md#a-test-atlas-in-a-minute); about a minute).
 - Never `git add -A` without reading `git status` first, and never use `git clean -x` here: it deletes the
@@ -30,8 +34,10 @@ A checkout may hold, or link to, about 30 GB of built data that takes hours and 
 
 | Path | Role |
 | --- | --- |
-| `viewer/index.html` | The whole front end: MapLibre map, search box, directions panel. Inline CSS and JS, no build. `viewer/vendor/` holds pinned MapLibre 4.7.1 and PMTiles 3.2.1 |
-| `scripts/range_server.py` | The only server users run: static files with HTTP Range (PMTiles needs it), `/search`, `/route` (proxy to GraphHopper), `/status`. Standard library only |
+| `viewer/index.html` | The whole front end: MapLibre map, search box, directions panel, Terrain toggle. Inline CSS and JS, no build. `viewer/vendor/` holds pinned MapLibre 4.7.1, PMTiles 3.2.1 and maplibre-contour 0.2.0 |
+| `scripts/range_server.py` | The only server users run: static files with HTTP Range (PMTiles needs it), `/search`, `/route` (proxy to GraphHopper), `/terrain/{z}/{x}/{y}`, `/status`. Standard library only |
+| `scripts/pmtileslib.py` | PMTiles v3 reader and writer, standard library only. The server reads the terrain files with it; `build-terrain.py` writes with it |
+| `scripts/build-terrain.py` | Copies a region's elevation tiles out of Mapterhorn's planet archive by HTTP range into `terrain.pmtiles` (zoom 0-11) or, with `--detail`, `terrain-z12.pmtiles` (zoom 12 alone). Standard library only |
 | `scripts/searchlib.py` | Query normalization and ranking over `places.sqlite` (tables `feat`, `fts`, `meta`) |
 | `scripts/build-search.sh`, `build-search.py` | Build `places.sqlite` from the PBF with osmium, pyosmium and shapely |
 | `scripts/build-tiles.sh` | Planetiler: PBF to `us.pmtiles` |
@@ -79,7 +85,8 @@ could not run. Stop any server you started.
    packages. Only `build-search.py` may import third-party modules.
 4. **Servers bind to `127.0.0.1` by default.** Nothing has authentication. Compose publishes on
    `127.0.0.1` and mounts the data read-only; both containers run as `nobody`.
-5. **The credit "© OpenMapTiles © OpenStreetMap contributors" stays visible** on the map and in exports.
+5. **The credit "© OpenMapTiles © OpenStreetMap contributors" stays visible** on the map and in exports, and
+   "© Mapterhorn" beside it whenever Terrain is on.
 6. **Docs carry measured numbers.** Do not invent sizes or timings. Re-measure, or mark the claim as
    untested.
 
@@ -90,6 +97,20 @@ could not run. Stop any server you started.
   the index, quietly breaks matching.
 - **The style has `http://localhost:8765` baked in** for glyphs and sprites. `transformRequest` in the viewer
   rewrites it to the page's own origin; keep that when you touch map setup.
+- **Terrain is two files that stack.** `terrain.pmtiles` is the base and `terrain-z12.pmtiles` an add-on with
+  one more zoom level; the names are fixed in `TERRAIN_FILES` in `range_server.py` and linked by name in the
+  `Dockerfile`. The detail pack alone is ignored. The prebuilt torrents hash these exact files, so a rebuilt
+  file needs a new torrent and a new set name.
+- **Terrain tiles go through the server, not through `pmtiles://`.** maplibre-contour fetches plain
+  `{z}/{x}/{y}` URLs from its own worker and cannot read a `.pmtiles` file, so `range_server.py` serves
+  `/terrain/` out of `terrain.pmtiles`. One `DemSource` in the viewer feeds the hillshade and both contour
+  sources.
+- **Contour labels use their own, smoothed source** (`overzoom: 2`). At full detail the lines bend a little at
+  every pixel and MapLibre's `text-max-angle` check rejects every label position; do not merge the two sources
+  back together.
+- **The viewer runs on `us.pmtiles`, on `terrain.pmtiles`, or on both.** The map is created without a style;
+  `startMap()` loads it after `/status` and, when there is no street map, strips it to the background so
+  nothing requests the missing file. Test all three cases when you touch map setup.
 - **Three lists name the files the viewer image needs:** `COPY` lines in `Dockerfile`, the allow-list in
   `.dockerignore`, and `paths:` in the workflow (twice). Add a file to all of them or CI will not see it.
 - **`routing/.dockerignore` is an allow-list too**, because a built 13 GB graph can sit in that folder.
