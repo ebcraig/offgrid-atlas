@@ -109,8 +109,9 @@ docker compose ps        # both services should turn healthy
 docker compose down
 ```
 
-CI (`.github/workflows/container.yml`) builds both images, imports a routing graph for Monaco, brings the
-stack up with compose, and checks the map files, search and directions by car and on foot through it.
+CI (`.github/workflows/container.yml`) builds both images, imports a routing graph for a small generated
+town, brings the stack up with compose, and checks the map files, search and directions by car and on foot
+through it.
 
 ## Ground rules
 

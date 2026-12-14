@@ -1,6 +1,6 @@
 name: container
 
-# Builds the viewer image and the routing image, brings both up with compose.yaml against a small real dataset,
+# Builds the viewer image and the routing image, brings both up with compose.yaml against small test data,
 # and publishes them to ghcr.io on pushes to main and on v* tags.
 on:
   push:
@@ -64,9 +64,24 @@ jobs:
           db.execute("insert into meta values('built', '2026-01-01 00:00:00')")
           db.commit()
           PY
-          # A real routing graph, small: Monaco, imported by the routing image itself.
-          curl -fsSL --retry 3 -o data/us-latest.osm.pbf https://download.geofabrik.de/europe/monaco-latest.osm.pbf
-          docker run --rm --user "$(id -u):$(id -g)" -e HEAP=1g -v "$PWD/data:/data" ghcr.io/ebcraig/offgrid-atlas-routing:latest import
+          # A real routing graph with nothing to download: a 12 x 12 grid of named streets about 220 m apart
+          # (GraphHopper drops networks of fewer than 200 edges), imported by the routing image itself.
+          python3 - <<'PY'
+          n, lat0, lon0, step = 12, 43.0, 7.0, 0.002
+          nid = lambda r, c: r * n + c + 1
+          out = ['<?xml version="1.0" encoding="UTF-8"?>', '<osm version="0.6" generator="offgrid-atlas CI">']
+          for r in range(n):
+              for c in range(n):
+                  out.append(f'<node id="{nid(r, c)}" version="1" lat="{lat0 + r * step:.6f}" lon="{lon0 + c * step:.6f}"/>')
+          for i in range(n):
+              for wid, name, refs in ((1000 + i, f'{i + 1} Street', [nid(i, c) for c in range(n)]),
+                                      (2000 + i, f'{i + 1} Avenue', [nid(r, i) for r in range(n)])):
+                  out.append(f'<way id="{wid}" version="1">' + ''.join(f'<nd ref="{x}"/>' for x in refs)
+                             + f'<tag k="highway" v="residential"/><tag k="name" v="{name}"/></way>')
+          out.append('</osm>')
+          open('data/town.osm', 'w').write('\n'.join(out) + '\n')
+          PY
+          docker run --rm --user "$(id -u):$(id -g)" -e HEAP=1g -e PBF=/data/town.osm -v "$PWD/data:/data" ghcr.io/ebcraig/offgrid-atlas-routing:latest import
           test -f data/routing/graph-us/properties
 
       - name: Bring it all up with compose
@@ -88,9 +103,9 @@ jobs:
           test "$(curl -s -H 'Range: bytes=0-1023' http://127.0.0.1:8765/us.pmtiles | wc -c)" = 1024
           curl -fsS "http://127.0.0.1:8765/search?q=testville" | grep -q Testville
 
-          # Directions through the viewer's /route proxy: the casino to the palace, by car and on foot.
+          # Directions through the viewer's /route proxy: corner to corner of the test town, by car and on foot.
           for profile in car foot; do
-            curl -fsS "http://127.0.0.1:8765/route?point=43.7396,7.4276&point=43.7314,7.4203&profile=$profile" > route.json
+            curl -fsS "http://127.0.0.1:8765/route?point=43.0005,7.0005&point=43.0215,7.0215&profile=$profile" > route.json
             python3 -c "import json; p = json.load(open('route.json'))['paths'][0]; assert p['distance'] > 500 and p['instructions'], p; print('$profile', round(p['distance']), 'm,', len(p['instructions']), 'steps')"
           done
 
