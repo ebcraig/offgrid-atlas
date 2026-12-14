@@ -22,6 +22,8 @@ with the Wi-Fi off:
 - **Look.** Pan and zoom in a browser, from the whole continent down to one driveway.
 - **Search.** 18.5 million places, roads and addresses, typed the way you'd actually type them.
 - **Get directions.** Driving or walking, coast to coast, answered in under a second.
+- **Read the land.** Switch on *Terrain* for shaded hills and contour lines, the way a paper topo map shows
+  them.
 - **Take it with you.** Export map tiles for the gizmos that *never* have internet: a mesh radio handheld, an
   e-reader, an SD card that lives in the glovebox.
 
@@ -38,24 +40,69 @@ in a basement, on a mountain and in airplane mode, which is where a map earns it
     <td align="center"><sub>Search ranks by what you typed and by what's near the map</sub></td>
     <td align="center"><sub>Detail down to building outlines, all of it from your disk</sub></td>
   </tr>
+  <tr>
+    <td colspan="2"><img src="docs/images/terrain.webp" alt="Yosemite Valley with Terrain on: shaded cliffs and brown contour lines labeled in feet around Yosemite Village and Curry Village"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><sub>Terrain on: hillshade and contour lines in feet under the street map, drawn in the browser from elevation data on your disk</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/terrain-canyon.webp" alt="The Grand Canyon with Terrain on: the Colorado River between shaded side canyons, contour lines from 3,000 to 7,000 feet, Grand Canyon Village on the south rim"></td>
+    <td width="50%"><img src="docs/images/terrain-only.webp" alt="Mount Rainier from the terrain data alone: concentric contour lines up to 14,000 feet on a plain background, with no roads or names"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>The Grand Canyon, street map and terrain together</sub></td>
+    <td align="center"><sub>Mount Rainier from the terrain set alone: a bare topo sheet</sub></td>
+  </tr>
 </table>
 
 ## Install
 
-**1. Get the map.** It isn't in git (it's 9.8 GB, and git would never forgive us). It travels by BitTorrent:
+**1. Get the data.** It isn't in git (the street map alone is 9.8 GB, and git would never forgive us). It
+comes in sets, and you take the ones you want:
 
-| Set | What you get | Size | Torrent |
+| Set | What you get | Size | How to get it |
 | --- | --- | --- | --- |
-| Tiles | `us.pmtiles`, the map itself. This is all the viewer needs | 9.8 GB | [tiles.torrent](torrents/offgrid-atlas-us-2026-11-tiles.torrent) |
+| Street map | `us.pmtiles`: roads, trails, water, buildings, names | 9.8 GB | [tiles.torrent](torrents/offgrid-atlas-us-2026-11-tiles.torrent) |
+| Terrain | `terrain.pmtiles`: elevation, drawn as shaded hills and contour lines | 4.7 GB | [terrain.torrent](torrents/offgrid-atlas-us-2026-12-terrain.torrent) |
+| Terrain detail pack | `terrain-z12.pmtiles`: an add-on to Terrain that doubles its detail | 14.3 GB | [terrain-detail.torrent](torrents/offgrid-atlas-us-2026-12-terrain-detail.torrent) |
 | Search and routing | `search/places.sqlite` and `routing/graph-us/` | 19.8 GB | [search-routing.torrent](torrents/offgrid-atlas-us-2026-11-search-routing.torrent) |
 
-[DATA.md](DATA.md) has the magnet links, the checksums and the license. Nobody seeding today? You can build
-every file yourself from raw OpenStreetMap: [docs/reference.md](docs/reference.md#build-the-data-yourself).
+The street map and the terrain are independent. Either one alone is a working map, and together you get a
+*Terrain* switch on the street map:
 
-**2. Put it in one folder**, laid out like this (the second and third lines are optional):
+| You have | You see |
+| --- | --- |
+| Street map only | The street map |
+| Terrain only | A bare topo sheet: hillshade and contour lines, no roads or names |
+| Both | The street map, with *Terrain* to lay the hills and contours under it |
+
+Terrain comes in two fidelities. The Terrain set alone resolves about 30 m on the ground, plenty for reading
+a landscape. Add the detail pack and it resolves about 15 m, which sharpens cliffs, gullies and small summits
+once you zoom in.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/terrain-standard.webp" alt="A ridge in the Teton Range at zoom 13 with the Terrain set alone: smooth contour lines and soft shading"></td>
+    <td width="50%"><img src="docs/images/terrain-high.webp" alt="The same ridge with the detail pack added: the contour lines pick out gullies, ribs and small summits that the standard set smooths over"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Terrain alone (4.7 GB): a ridge in the Teton Range at zoom 13</sub></td>
+    <td align="center"><sub>The same view with the detail pack (14.3 GB more)</sub></td>
+  </tr>
+</table>
+
+[DATA.md](DATA.md) has the magnet links, the checksums and the licenses. Nobody seeding today? You can build
+every file yourself from raw OpenStreetMap ([docs/reference.md](docs/reference.md#build-the-data-yourself)),
+and the terrain files need no torrent at all: `scripts/build-terrain.py` fetches them with nothing but Python,
+for the country or for one region. [More about terrain](docs/reference.md#terrain).
+
+**2. Put it in one folder**, laid out like this, leaving out what you didn't take:
 
 ```
 us.pmtiles
+terrain.pmtiles
+terrain-z12.pmtiles
 search/places.sqlite
 routing/graph-us/
 ```
@@ -86,6 +133,9 @@ machine. The scripts were built and tested on macOS; the containers are built an
   Enter to fly to the first match.
 - **Get directions.** Type `Denver to Omaha` and press Enter, or right-click the map once for the start and
   again for the end. Pick *Drive* or *Walk / hike*; click any step to zoom to that turn.
+- **See the shape of the land.** *Terrain* shades the hills and draws contour lines labeled in feet. The
+  switch appears once `terrain.pmtiles` is in place, and the map remembers that you left it on. With no street
+  map on disk, terrain is the map.
 - **Come back later.** The address bar holds the view, so a bookmark returns to the same spot.
 - **Pack the map for a trip.** *Save for tiles* downloads the route you're looking at, and
   `scripts/export-raster.py` turns a corridor along it (or any box or polygon) into plain `{z}/{x}/{y}.png`

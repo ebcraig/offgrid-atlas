@@ -23,15 +23,17 @@ routing/
   Dockerfile, entrypoint.sh  the routing image: GraphHopper 11.1
   config.yml                 GraphHopper profiles (car, foot), used with and without Docker
 scripts/
-  view.sh, range_server.py   the viewer server on http://localhost:8765 (static files, /search, /route, /status)
+  view.sh, range_server.py   the viewer server on http://localhost:8765 (static files, /search, /route, /terrain, /status)
   searchlib.py               query normalization and ranking, shared by the index builder and the server
   build-tiles.sh             us-latest.osm.pbf -> us.pmtiles (Planetiler)
   build-search.sh/.py        us-latest.osm.pbf -> search/places.sqlite
+  build-terrain.py           elevation tiles for a region -> terrain.pmtiles (a download, not a build)
+  pmtileslib.py              reads and writes PMTiles archives; shared by the server and build-terrain.py
   graphhopper.sh             us-latest.osm.pbf -> routing/graph-us; serve the routing API on :8989
   serve.sh                   tileserver-gl on http://localhost:8080 (rasterized PNG tiles, for export)
   export-raster.py           PNG tiles for a bbox, a GeoJSON polygon or a route corridor
   make-torrent.py            package built data for sharing
-viewer/                      the browser map: one HTML file, MapLibre and PMTiles vendored
+viewer/                      the browser map: one HTML file; MapLibre, PMTiles and maplibre-contour vendored
 style/                       OSM Bright style and sprites; fonts land in style/fonts/
 search/tags-filter.txt       which OpenStreetMap tags go into the search index
 tileserver-config.json       tileserver-gl config
@@ -42,6 +44,8 @@ us-latest.osm.pbf            raw OpenStreetMap for the US, 12 GB
 us.pmtiles                   vector tiles, 9.8 GB
 search/places.sqlite         search index, 5.4 GB
 routing/graph-us/            routing graph, 13 GB
+terrain.pmtiles              elevation tiles for Terrain mode, zoom 0-11, 4.7 GB
+terrain-z12.pmtiles          the terrain detail pack, zoom 12 alone, 14.3 GB (optional)
 tools/, data/, style/fonts/  downloaded tools, Planetiler inputs and scratch space, fonts
 ```
 
@@ -57,7 +61,9 @@ tools/, data/, style/fonts/  downloaded tools, Planetiler inputs and scratch spa
 Neither image holds map data. Both mount one data folder read-only at `/data` and run as an unprivileged user:
 
 ```
-/data/us.pmtiles                 required
+/data/us.pmtiles                 the street map
+/data/terrain.pmtiles            elevation: turns Terrain mode on, and is the whole map when us.pmtiles is absent
+/data/terrain-z12.pmtiles        optional: the detail pack, twice the terrain's resolution
 /data/search/places.sqlite       optional: turns the search box on
 /data/routing/graph-us/          optional: turns directions on
 ```
@@ -176,6 +182,66 @@ Profiles `car` and `foot` (trails included), both with contraction hierarchies. 
 one state. If the import stops at once with "Encoded values missing", paste the list it prints into
 `graph.encoded_values` in `routing/config.yml`. A graph only loads in the GraphHopper version that wrote it.
 
+### Terrain
+
+Terrain mode needs `terrain.pmtiles`: elevation as images, from which the browser shades the hills and draws
+the contour lines. Nothing is built for it. The prebuilt files come by torrent ([DATA.md](../DATA.md)), or
+`scripts/build-terrain.py` copies the tiles for a region out of [Mapterhorn](https://mapterhorn.com)'s planet
+archive (355 GB) by asking for only the byte ranges it needs. Standard-library Python, no other tools:
+
+```sh
+scripts/build-terrain.py --dry-run                   # count tiles and bytes, download nothing
+scripts/build-terrain.py                             # the US, zoom 0-11 -> terrain.pmtiles
+scripts/build-terrain.py --detail                    # the US, zoom 12 alone -> terrain-z12.pmtiles
+scripts/build-terrain.py --bbox -120.0 37.4 -119.0 38.2 --maxzoom 12 --out /somewhere/terrain.pmtiles
+```
+
+It comes in two fidelities, as two files that stack:
+
+| Fidelity | Files | Zoom | Ground distance per pixel | Size |
+| --- | --- | --- | --- | --- |
+| Standard | `terrain.pmtiles` | 0-11 | about 30 m | 4.73 GB |
+| High | `terrain.pmtiles` and `terrain-z12.pmtiles` | 0-12 | about 15 m | 4.73 GB + 14.28 GB |
+
+The detail pack holds zoom 12 and nothing else, so it is an add-on: the server reads it only when
+`terrain.pmtiles` is beside it, and a standard download is never wasted by going to high later. With standard
+alone, zooming in past 11 interpolates the lines; with the pack, zoom 12 is drawn from measured elevation and
+interpolation starts one level later. Zoom 12 is as deep as Mapterhorn's US-wide data goes. A single file that
+holds everything (`--maxzoom 12 --out terrain.pmtiles`) works as well, and so does a shallower one for a small
+disk (`--maxzoom 10` is 1.58 GB by `--dry-run`, at about 60 m per pixel).
+
+| Region | Zoom | Tiles | Size and download time |
+| --- | --- | --- | --- |
+| The US (`-125.5 24.0 -66.5 49.8`, the default) | 0-11 | 76,457 | 4.73 GB, 106 seconds |
+| The US, `--detail` | 12 | 228,400 | 14.28 GB, 245 seconds |
+| Yosemite (`-120.0 37.4 -119.0 38.2`) | 0-12 | 237 | 30 MB, 6 seconds |
+| Washington, DC (`-77.12 38.79 -76.90 39.00`) | 0-12 | 39 | 3.6 MB, 4 seconds |
+
+Sizes and times were measured on 2026-12-14; the times are downloads over one fast connection (about
+45 MB/s) and will differ on yours. An interrupted run picks up where it stopped (the
+partial file is `terrain.pmtiles.part`), and the result of a resumed run was byte-for-byte the same as an
+uninterrupted one.
+
+In the US the elevation comes from the USGS 3D Elevation Program (public domain). The default box also takes
+in strips of Canada and Mexico, which come from other open sources; see [DATA.md](../DATA.md#license). Ground
+distance per pixel in the table is for 38 degrees north. The tiles are 512-pixel WebP images in Terrarium encoding.
+
+How the viewer uses it: the server hands out single tiles at `/terrain/{z}/{x}/{y}` from whichever of the two
+files holds them, and
+[maplibre-contour](https://github.com/onthegomap/maplibre-contour) (vendored) traces contour lines from them in
+the browser, at intervals that tighten as you zoom in: none below zoom 9, every 500 ft at zoom 9 and 10, 200 ft
+at 11, 100 ft at 12 and 13, 40 ft from 14 on. Every fifth line is heavier and labeled. The same tiles feed MapLibre's hillshade. Past the file's deepest zoom the
+lines are interpolated, so they get smoother, not more detailed. Elevations are shown in feet.
+
+`terrain.pmtiles` and `us.pmtiles` do not depend on each other. With both, the viewer shows the street map and
+a *Terrain* switch that lays hillshade and contours under the roads and labels. With only `terrain.pmtiles`
+it starts in terrain: hillshade and contours on a plain background, with no roads or names, and the line
+under the search box says so. With only `us.pmtiles` there is no switch. Search and directions work in all
+three cases if their own files are present.
+
+Terrain is in the browser viewer only. PNG tiles exported for devices (below) do not carry hillshade or
+contours.
+
 ## Export tiles for offline devices
 
 Start `scripts/serve.sh` (tileserver-gl 5.x rendering `us.pmtiles` with OSM Bright; raster tiles at
@@ -206,13 +272,16 @@ PATH=/opt/homebrew/opt/node@22/bin:$PATH npm install -g tileserver-gl
 
 ## The local API
 
-The viewer server (`scripts/range_server.py`, port 8765) answers three JSON routes beside the static files.
+The viewer server (`scripts/range_server.py`, port 8765) answers three JSON routes and one tile route beside the
+static files.
 
 `GET /status` says what is available:
 
 ```json
-{"tiles": true, "search": true, "search_meta": {"built": "2026-11-17 15:11:09", "addr_states": "NC,VA"}, "routing": true}
+{"tiles": true, "search": true, "search_meta": {"built": "2026-11-17 15:11:09", "addr_states": "NC,VA"}, "routing": true, "terrain": {"maxzoom": 11, "bounds": [-125.5, 24.0, -66.5, 49.8]}}
 ```
+
+`terrain` is `null` when there is no `terrain.pmtiles`; `maxzoom` is 12 with the detail pack in place.
 
 `GET /search?q=biltmore&lat=35.59&lon=-82.55&limit=12` returns the best matches first. `lat` and `lon` are
 the map center and are optional; `limit` defaults to 15.
@@ -230,8 +299,12 @@ accepted directly.
 answer: `paths[0]` holds `distance` (meters), `time` (milliseconds), `points` (GeoJSON LineString), `bbox`
 and `instructions`. `profile` is `car` or `foot`. Without a routing engine it answers 503.
 
+`GET /terrain/{z}/{x}/{y}` (an extension such as `.webp` is accepted and ignored) returns one elevation tile
+as stored in `terrain.pmtiles` or `terrain-z12.pmtiles`, or 404 where neither has one.
+
 ## Sharing built data
 
 `scripts/make-torrent.py` writes a `.torrent` for built files without copying them; see `torrents/` and
 [DATA.md](../DATA.md). Anything you share that was built from OpenStreetMap stays under the ODbL and needs the
-credit line "© OpenMapTiles © OpenStreetMap contributors".
+credit line "© OpenMapTiles © OpenStreetMap contributors". The terrain files are not OpenStreetMap data: they
+travel with `torrents/ATTRIBUTION-terrain.txt` and the credit "© Mapterhorn".

@@ -25,7 +25,7 @@ you have the disk, keep one running ([DATA.md](DATA.md)).
 | Idea | Where to start |
 | --- | --- |
 | Other countries and regions | `us` is baked into file names (`us.pmtiles`, `graph-us`) and one bounding box in `scripts/build-tiles.sh` |
-| Terrain: contours and hillshade | USGS elevation data is public domain; Planetiler and MapLibre can both take it |
+| Terrain in exported tiles | Terrain mode lives in the browser only. `scripts/export-raster.py` renders through tileserver-gl, which could take a hillshade layer from `terrain.pmtiles`; contours would need pre-built vector tiles |
 | Exporters for more devices | `scripts/export-raster.py` writes PNG `{z}/{x}/{y}` tiles; MBTiles or a device's own format would be a short script |
 | Search by kind ("coffee near me") | `scripts/build-search.py` already stores each row's class (`amenity:cafe`); `scripts/searchlib.py` ranks by name only |
 | Tile export in compose | a `tileserver-gl` service beside the two in `compose.yaml` |
@@ -58,9 +58,10 @@ curl -fL -o us-latest.osm.pbf https://download.geofabrik.de/north-america/us/dis
 scripts/build-tiles.sh --bounds=-77.12,38.79,-76.90,39.00    # us.pmtiles, 8 MB
 scripts/build-search.sh                                       # search/places.sqlite, 38 MB
 HEAP=2g scripts/graphhopper.sh import                         # routing/graph-us/, 28 MB
+scripts/build-terrain.py --bbox -77.12 38.79 -76.90 39.00 --maxzoom 12    # terrain.pmtiles, 3.6 MB (optional)
 ```
 
-On a 16-core Mac those three builds took 37, 8 and 9 seconds. The first tile build also downloads 1.4 GB of
+On a 16-core Mac the three builds took 37, 8 and 9 seconds, and the terrain download 4 (that one depends on your connection). The first tile build also downloads 1.4 GB of
 coastline and Natural Earth data, once. The files keep their `us` names whatever region is inside them; none
 of them is tracked by git.
 
@@ -90,12 +91,14 @@ for f in bootstrap.sh scripts/*.sh routing/entrypoint.sh; do bash -n "$f"; done
 python3 -m py_compile scripts/*.py
 ```
 
-With the viewer running, these three should answer (the last two need the search index and the routing engine):
+With the viewer running, these should answer (the middle two need the search index and the routing engine, the
+last one `terrain.pmtiles`):
 
 ```sh
 curl -s localhost:8765/status
 curl -s 'localhost:8765/search?q=union+station&lat=38.9&lon=-77.03&limit=3'
 curl -s 'localhost:8765/route?point=38.8977,-77.0365&point=38.8893,-77.0502&profile=foot' | head -c 300
+curl -s -o /dev/null -w '%{http_code} %{content_type}\n' localhost:8765/terrain/0/0/0.webp
 ```
 
 For anything you can see, look at it: load the page, search, route, zoom all the way in and all the way out,
