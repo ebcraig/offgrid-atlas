@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="t">
+  <title id="t">offgrid-atlas</title>
+  <!-- A folded map whose route runs off the edge of the grid. -->
+  <rect width="128" height="128" rx="28" fill="#14382d"/>
+  <path d="M13 50 39 41v58l-26 9z" fill="#f7f1e3"/>
+  <path d="M39 41l26 9v58l-26-9z" fill="#e2d7bf"/>
+  <path d="M65 50l26-9v58l-26 9z" fill="#f7f1e3"/>
+  <g fill="none" stroke="#14382d" stroke-opacity=".15" stroke-width="1.500">
+    <path d="M13 69.500 39 60.500l26 9 26-9M13 89l26-9 26 9 26-9"/>
+    <path d="M26 45.500v58M52 45.500v58M78 45.500v58"/>
+  </g>
+  <path d="M25 93C33 78 41 88 50 78S64 74 73 66s19-3 31-15" fill="none" stroke="#2a62d8" stroke-width="6" stroke-linecap="round" stroke-dasharray="0.100 10.800"/>
+  <circle cx="25" cy="93" r="6" fill="#2a62d8" stroke="#f7f1e3" stroke-width="2.500"/>
+  <path d="M104 11c-9 0-15.500 6.800-15.500 15C88.500 37.500 104 51 104 51s15.500-13.500 15.500-25C119.500 17.800 113 11 104 11z" fill="#f3902c" stroke="#14382d" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="104" cy="26.500" r="5.500" fill="#14382d"/>
+</svg>

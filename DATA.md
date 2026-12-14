@@ -1,7 +1,7 @@
 # Data: where it comes from, what you may do with it, how to get it
 
-Nothing in this repository is map data. You either build it from raw OpenStreetMap (`README.md`, steps 1, 4, 5)
-or download a prebuilt set.
+Nothing in this repository is map data. You either download a prebuilt set or build it from raw OpenStreetMap
+([docs/reference.md](docs/reference.md#build-the-data-yourself)).
 
 ## License
 
@@ -46,7 +46,7 @@ Check what you received with `shasum -a 256 -c torrents/SHA256SUMS` from the fol
 If you have the disk and the bandwidth, leave your client running afterwards: every copy that stays online
 makes the next download faster.
 
-Then move or link the files into place:
+Then move or link the files into place, in the checkout or in the folder you give to Docker as `ATLAS_DATA`:
 
 ```
 us.pmtiles                      -> ./us.pmtiles
@@ -54,7 +54,9 @@ search/places.sqlite            -> ./search/places.sqlite
 routing/graph-us/               -> ./routing/graph-us/
 ```
 
-The routing graph only loads in GraphHopper 11.1 (the version `bootstrap.sh tools` fetches). A torrent stays
+Docker follows links only when their targets are inside the mounted folder, so for Docker move the files.
+
+The routing graph only loads in GraphHopper 11.1 (the version `bootstrap.sh tools` fetches and the routing image holds). A torrent stays
 available only while someone seeds it; if a set is unreachable, build from source.
 
 ## Raw sources (for building it yourself)

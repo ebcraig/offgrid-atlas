@@ -11,7 +11,7 @@ faster and smaller).
 Roads are collapsed to one row per (name, city/county) with the mean position of their segments.
 Every row gets state / county / city from the OSM admin boundaries (admin_level 4 / 6 / 8) by point-in-polygon.
 
-Run with the python that has pyosmium + shapely (see README.md).
+Run with the python that has pyosmium + shapely (./bootstrap.sh venv; scripts/build-search.sh does both steps).
 """
 import argparse, os, re, sqlite3, sys, time, math
 import osmium, shapely

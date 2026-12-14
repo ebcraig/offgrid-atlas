@@ -1,0 +1,64 @@
+<!doctype html><meta charset="utf-8">
+<!-- Source of hero.webp, the picture at the top of the README. hero-shot.webp is a real capture of the viewer
+     (1000 x 562 window at 2.4x, "San Francisco to Yosemite Valley" typed into the search box). To rebuild:
+
+       chrome --headless --screenshot=hero.png --window-size=1280,912 --force-device-scale-factor=2 \
+              --default-background-color=00000000 docs/images/hero.html
+       cwebp -q 92 -sharp_yuv hero.png -o docs/images/hero.webp
+-->
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:transparent}
+body{width:1280px;height:912px;font-family:ui-rounded,"SF Pro Rounded",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.card{position:relative;width:1280px;height:912px;border-radius:28px;overflow:hidden;background:radial-gradient(1200px 700px at 78% -10%,#1f5a47 0%,#14382d 45%,#0c2219 100%)}
+canvas{position:absolute;inset:0}
+.top{position:absolute;left:40px;right:40px;top:34px;height:104px;display:flex;align-items:center;gap:22px;color:#f7f1e3}
+.top img{width:96px;height:96px;filter:drop-shadow(0 6px 14px rgba(0,0,0,.35))}
+.logo-ring{border-radius:22px;box-shadow:0 0 0 1.500px rgba(247,241,227,.22)}
+h1{margin:0;font-size:50px;line-height:1;font-weight:800;letter-spacing:-.8px}
+h1 span{color:#f3902c}
+.tag{margin-top:10px;font:500 21px/1.25 system-ui,sans-serif;color:#cfdcd2;letter-spacing:.1px}
+.stats{margin-left:auto;display:flex;gap:10px}
+.chip{padding:10px 16px 11px;border-radius:14px;background:rgba(247,241,227,.07);box-shadow:inset 0 0 0 1px rgba(247,241,227,.16);text-align:center;min-width:112px}
+.chip b{display:block;font-size:25px;font-weight:800;color:#f7f1e3;letter-spacing:-.3px}
+.chip small{display:block;margin-top:2px;font:600 11.500px system-ui,sans-serif;letter-spacing:.9px;text-transform:uppercase;color:#9fb8aa}
+.win{position:absolute;left:40px;top:162px;width:1200px;border-radius:14px;overflow:hidden;box-shadow:0 30px 60px -18px rgba(0,0,0,.65),0 0 0 1px rgba(0,0,0,.35)}
+.bar{height:38px;background:#e9e4da;display:flex;align-items:center;padding:0 14px;gap:8px;border-bottom:1px solid #cfc8ba}
+.dot{width:12px;height:12px;border-radius:50%}
+.url{margin:0 auto;transform:translateX(-30px);width:420px;height:24px;border-radius:7px;background:#f8f5ee;box-shadow:inset 0 0 0 1px #d6cfc1;font:500 12.500px ui-monospace,Menlo,monospace;color:#5b6259;display:flex;align-items:center;justify-content:center;gap:7px}
+.off{display:flex;align-items:center;gap:6px;font:700 11px system-ui,sans-serif;letter-spacing:.8px;text-transform:uppercase;color:#a4491b}
+.win img{display:block;width:1200px;height:674.400px}
+</style>
+<div class="card">
+  <canvas id="c" width="2560" height="1824" style="width:1280px;height:912px"></canvas>
+  <div class="top">
+    <img class="logo-ring" src="logo.svg">
+    <div><h1>offgrid<span>-</span>atlas</h1><div class="tag">The whole United States on your own disk. No signal required.</div></div>
+    <div class="stats">
+      <div class="chip"><b>9.8 GB</b><small>one map file</small></div>
+      <div class="chip"><b>18.5 M</b><small>places to search</small></div>
+      <div class="chip"><b>0</b><small>bars needed</small></div>
+    </div>
+  </div>
+  <div class="win">
+    <div class="bar"><i class="dot" style="background:#ee6a5f"></i><i class="dot" style="background:#f5bd4f"></i><i class="dot" style="background:#61c454"></i>
+      <div class="url"><svg width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="5" fill="none" stroke="#7d857b" stroke-width="1.300"/><path d="M1 6h10M6 1c-2.500 3-2.500 7 0 10M6 1c2.500 3 2.500 7 0 10" fill="none" stroke="#7d857b" stroke-width="1"/></svg>localhost:8765/viewer/</div>
+      <div class="off"><svg width="18" height="14" viewBox="0 0 18 14"><g fill="none" stroke="#a4491b" stroke-width="1.700" stroke-linecap="round"><path d="M1.500 5.200C5.800 1.300 12.200 1.300 16.500 5.200M4.200 8C7 5.500 11 5.500 13.800 8"/><path d="M3 13 15 1" stroke-width="1.900"/></g><circle cx="9" cy="11" r="1.400" fill="#a4491b"/></svg>Wi-Fi off</div>
+    </div>
+    <img src="hero-shot.webp">
+  </div>
+</div>
+<script>
+// Contour lines: a field of seeded hills, traced with marching squares.
+let s=20261114; const rnd=()=>(s=(s*1664525+1013904223)>>>0)/4294967296;
+const W=2560,H=1824,gx=256,gy=182, hills=[...Array(11)].map(()=>({x:rnd()*W,y:rnd()*H,r:260+rnd()*520,a:.5+rnd()}));
+const f=(x,y)=>hills.reduce((t,h)=>t+h.a*Math.exp(-((x-h.x)**2+(y-h.y)**2)/(2*h.r*h.r)),0);
+const g=[]; for(let j=0;j<=gy;j++){g.push([]);for(let i=0;i<=gx;i++)g[j].push(f(i*W/gx,j*H/gy));}
+const ctx=document.getElementById('c').getContext('2d'); ctx.lineCap='round';
+const lerp=(a,b,l)=>(l-a)/(b-a);
+for(let k=1;k<26;k++){ const l=k*.1; ctx.strokeStyle=`rgba(247,241,227,${k%5==0?.16:.075})`; ctx.lineWidth=k%5==0?2.200:1.500; ctx.beginPath();
+  for(let j=0;j<gy;j++)for(let i=0;i<gx;i++){ const a=g[j][i],b=g[j][i+1],c=g[j+1][i+1],d=g[j+1][i]; const p=[];
+    if((a<l)!=(b<l))p.push([i+lerp(a,b,l),j]); if((b<l)!=(c<l))p.push([i+1,j+lerp(b,c,l)]); if((d<l)!=(c<l))p.push([i+lerp(d,c,l),j+1]); if((a<l)!=(d<l))p.push([i,j+lerp(a,d,l)]);
+    for(let q=0;q+1<p.length;q+=2){ctx.moveTo(p[q][0]*W/gx,p[q][1]*H/gy);ctx.lineTo(p[q+1][0]*W/gx,p[q+1][1]*H/gy);} }
+  ctx.stroke(); }
+</script>

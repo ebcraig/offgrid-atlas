@@ -1,0 +1,237 @@
+# Reference
+
+Everything the [README](../README.md) leaves out: what each file is, how the containers behave, how to build
+the data from raw OpenStreetMap, how to export tiles, and what the local HTTP API returns.
+
+Sizes and times on this page were measured on a 16-core, 64 GB Apple Silicon Mac unless a line says otherwise.
+
+- [Layout](#layout)
+- [The containers](#the-containers)
+- [Running without Docker](#running-without-docker)
+- [Build the data yourself](#build-the-data-yourself)
+- [Export tiles for offline devices](#export-tiles-for-offline-devices)
+- [The local API](#the-local-api)
+- [Sharing built data](#sharing-built-data)
+
+## Layout
+
+```
+bootstrap.sh                 one-time downloads (tools, fonts, python env, raw data), all checksum-verified
+compose.yaml                 the viewer and the routing engine together
+Dockerfile                   the viewer image: browser map, search API, /route proxy
+routing/
+  Dockerfile, entrypoint.sh  the routing image: GraphHopper 11.1
+  config.yml                 GraphHopper profiles (car, foot), used with and without Docker
+scripts/
+  view.sh, range_server.py   the viewer server on http://localhost:8765 (static files, /search, /route, /status)
+  searchlib.py               query normalization and ranking, shared by the index builder and the server
+  build-tiles.sh             us-latest.osm.pbf -> us.pmtiles (Planetiler)
+  build-search.sh/.py        us-latest.osm.pbf -> search/places.sqlite
+  graphhopper.sh             us-latest.osm.pbf -> routing/graph-us; serve the routing API on :8989
+  serve.sh                   tileserver-gl on http://localhost:8080 (rasterized PNG tiles, for export)
+  export-raster.py           PNG tiles for a bbox, a GeoJSON polygon or a route corridor
+  make-torrent.py            package built data for sharing
+viewer/                      the browser map: one HTML file, MapLibre and PMTiles vendored
+style/                       OSM Bright style and sprites; fonts land in style/fonts/
+search/tags-filter.txt       which OpenStreetMap tags go into the search index
+tileserver-config.json       tileserver-gl config
+torrents/                    .torrent files and SHA-256 sums for the prebuilt data
+
+not in git, created or downloaded locally:
+us-latest.osm.pbf            raw OpenStreetMap for the US, 12 GB
+us.pmtiles                   vector tiles, 9.8 GB
+search/places.sqlite         search index, 5.4 GB
+routing/graph-us/            routing graph, 13 GB
+tools/, data/, style/fonts/  downloaded tools, Planetiler inputs and scratch space, fonts
+```
+
+## The containers
+
+`docker compose up -d` starts two containers and publishes one port, `127.0.0.1:8765`:
+
+| Service | Image | What it does |
+| --- | --- | --- |
+| `atlas` | `ghcr.io/ebcraig/offgrid-atlas` | the browser map, the search API and the `/route` proxy |
+| `routing` | `ghcr.io/ebcraig/offgrid-atlas-routing` | GraphHopper 11.1, car and foot; reachable only by `atlas` |
+
+Neither image holds map data. Both mount one data folder read-only at `/data` and run as an unprivileged user:
+
+```
+/data/us.pmtiles                 required
+/data/search/places.sqlite       optional: turns the search box on
+/data/routing/graph-us/          optional: turns directions on
+```
+
+Settings, as environment variables for `docker compose`:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ATLAS_DATA` | `.` (the checkout) | the data folder |
+| `ATLAS_PORT` | `8765` | the port on your machine |
+| `ROUTING_HEAP` | `2g` | Java heap for the routing engine |
+
+- **Compose pulls the published images.** `docker compose up -d --build` builds both from the checkout
+  instead; the builds download the fonts and the GraphHopper jar (SHA-256 checked), so they need the network
+  once.
+- **Missing data is not an error.** Without a search index the search box reports it. Without a routing graph
+  the `routing` container waits, checks again every 20 seconds, and starts by itself when the graph appears.
+- **The routing engine memory-maps the graph** instead of loading it into the heap, which is why 2 GB of heap
+  serves the whole country. Measured on the host with the full US graph in this mode: ready 2 seconds after
+  start, 0.4 GB resident, Seattle to Miami (3,246 miles) in 0.8 seconds on a first request. The operating
+  system's file cache does the rest, so spare RAM makes it faster. Inside Docker this mode has only been run
+  against a small graph, in CI; Docker Desktop's file sharing on macOS may make first requests slower.
+- **To share the map with your network**, change the port line in `compose.yaml` from `127.0.0.1:` to
+  `0.0.0.0:`. There is no authentication, so do that on networks you trust.
+
+Each image also runs alone:
+
+```sh
+docker run --rm -p 127.0.0.1:8765:8765 -v /path/to/data:/data:ro ghcr.io/ebcraig/offgrid-atlas
+docker run --rm -p 127.0.0.1:8989:8989 -v /path/to/data:/data:ro ghcr.io/ebcraig/offgrid-atlas-routing
+```
+
+The viewer finds a routing engine through `-e GRAPHHOPPER_URL=http://some-host:8989` (default
+`http://localhost:8989`).
+
+The routing image can also build a graph, which wants the data folder writable and, for the whole US, a
+40 GB heap (`-e HEAP=2g` is enough for one state):
+
+```sh
+docker run --rm --user "$(id -u):$(id -g)" -v /path/to/data:/data ghcr.io/ebcraig/offgrid-atlas-routing import
+```
+
+It reads `/data/us-latest.osm.pbf` and writes `/data/routing/graph-us/`.
+
+## Running without Docker
+
+```sh
+scripts/view.sh                 # :8765  viewer, search and the /route proxy     (python, standard library only)
+scripts/graphhopper.sh serve    # :8989  routing engine, 16 GB heap              (java 25+)
+scripts/serve.sh                # :8080  raster tiles, only for export-raster.py (node 22)
+```
+
+Each stays in the foreground; Ctrl-C stops it. `scripts/view.sh` serves the checkout, and the page at
+`/viewer/` reads `us.pmtiles` with HTTP range requests. Python's stock `http.server` cannot serve ranges (the
+map stays blank), which is why `range_server.py` exists.
+
+- `PORT=9000 scripts/view.sh` uses another port.
+- `HOST=0.0.0.0 scripts/view.sh` shares the map with your network. There is no authentication.
+- `HEAP=8g scripts/graphhopper.sh serve` changes the routing engine's heap.
+
+## Build the data yourself
+
+Needs Java 25 or newer, about 150 GB of free disk while the tiles build, and for the whole US a machine with
+room for a 40 GB Java heap (the routing import peaks at 38 GB). Any smaller extract from
+[Geofabrik](https://download.geofabrik.de/) builds on a laptop:
+[CONTRIBUTING.md](../CONTRIBUTING.md#a-test-atlas-in-a-minute) has a one-minute recipe.
+
+```sh
+./bootstrap.sh all              # Planetiler, GraphHopper, fonts, python env
+./bootstrap.sh pbf              # us-latest.osm.pbf, 12 GB from Geofabrik
+scripts/build-tiles.sh          # us.pmtiles: 14 minutes
+scripts/build-search.sh         # search/places.sqlite: about an hour
+scripts/graphhopper.sh import   # routing/graph-us/: 41 minutes
+```
+
+### Tiles
+
+`scripts/build-tiles.sh` runs Planetiler's OpenMapTiles profile over `us-latest.osm.pbf`. Measured: 13 min 47 s,
+4,559,678 tiles, 9.82 GB output, about 150 GB of transient disk (`data/tmp/node.db` is a sparse 115 GB file,
+deleted at the end). Re-run whenever you download a newer PBF.
+
+- `--storage=mmap` is required. With `--storage=ram` the build dies in under a minute with a Java heap error:
+  the node map is sized by the highest OpenStreetMap node ID (about 13 billion × 8 bytes), not by the nodes in
+  the file.
+- `--maxzoom=14` is the OpenMapTiles norm. Geometry inside a z14 tile is quantized to about half a meter at
+  mid latitudes, so renders stay crisp to z18. For a small region at z20, build a regional extract with
+  `--maxzoom=15`.
+- Planetiler also needs Natural Earth, water polygons and lake centerlines in `data/sources/` (1.4 GB). The
+  script lets Planetiler fetch them when they are missing, and runs fully offline once they are there.
+- `JAVA=/path/to/java` and `HEAP=24g` override the defaults. Extra arguments go straight to Planetiler and win
+  over the script's own, so `--bounds=W,S,E,N` narrows the build to a region.
+
+### Search
+
+`scripts/build-search.sh` builds `search/places.sqlite`. It needs `osmium-tool` (`brew install osmium-tool`)
+and `./bootstrap.sh venv`.
+
+1. `osmium tags-filter` pulls every object with a place, road, water, POI, boundary or address tag out of the
+   PBF (`search/tags-filter.txt`; 6.9 GB, 2.5 min).
+2. `build-search.py` keeps named features and house-number addresses, attaches state, county and city by
+   point-in-polygon against OpenStreetMap's admin boundaries, collapses road segments to one row per road and
+   city, and builds an FTS5 full-text index plus an R-tree.
+
+`--addr-states NC,VA` limits house-number addresses to those states; everything else is always nationwide. With
+ten states of addresses the build took 55 minutes, peaked at 24 GB of RAM and produced 5.4 GB (18.5 M rows).
+The default is every state, which is several times larger and slower and has not been timed.
+
+### Routing
+
+```sh
+scripts/graphhopper.sh import     # once per PBF: 41 min, peak 38 GB heap, writes routing/graph-us/ (13 GB)
+scripts/graphhopper.sh serve      # routing API on http://localhost:8989
+```
+
+Profiles `car` and `foot` (trails included), both with contraction hierarchies. `HEAP=2g` is enough to import
+one state. If the import stops at once with "Encoded values missing", paste the list it prints into
+`graph.encoded_values` in `routing/config.yml`. A graph only loads in the GraphHopper version that wrote it.
+
+## Export tiles for offline devices
+
+Start `scripts/serve.sh` (tileserver-gl 5.x rendering `us.pmtiles` with OSM Bright; raster tiles at
+`http://localhost:8080/styles/osm-bright/{z}/{x}/{y}.png`), then:
+
+```sh
+scripts/export-raster.py --bbox S W N E --zooms 12 17 --out DIR [--zip]
+scripts/export-raster.py --geojson polygon.geojson --zooms 15 17 --out DIR
+scripts/export-raster.py --route routes.json --name Denver-Omaha --halfwidth-km 10 --zooms 14 16 --out DIR
+```
+
+It writes `DIR/tiles/{z}/{x}/{y}.png`, skips tiles already present, and prints the count and size.
+`routes.json` comes from the viewer's *Save for tiles* button, which names each route after its two ends
+(`Denver-Omaha`, `San_Francisco-Yosemite_Valley`); that name is what `--name` takes. Rural tiles at z16-17 are 3-5 KB each. A 4 km box at z12-17 is about 450
+tiles and 4 MB; a 40 km radius at z17 is about 80,000 tiles.
+
+tileserver-gl needs Node 20, 22 or 24. Under a newer Node, `npm install -g tileserver-gl` can silently pick a
+2016 release that fails to compile. On a Mac:
+
+```sh
+brew install node@22
+PATH=/opt/homebrew/opt/node@22/bin:$PATH npm install -g tileserver-gl
+```
+
+`serve.sh` puts node@22 first on the PATH when it is installed, and falls back to Docker
+(`maptiler/tileserver-gl`) when tileserver-gl is not. It needs the fonts from `./bootstrap.sh fonts` in
+`style/fonts/`.
+
+## The local API
+
+The viewer server (`scripts/range_server.py`, port 8765) answers three JSON routes beside the static files.
+
+`GET /status` says what is available:
+
+```json
+{"tiles": true, "search": true, "search_meta": {"built": "2026-11-17 15:11:09", "addr_states": "NC,VA"}, "routing": true}
+```
+
+`GET /search?q=biltmore&lat=35.59&lon=-82.55&limit=12` returns the best matches first. `lat` and `lon` are
+the map center and are optional; `limit` defaults to 15.
+
+```json
+[{"id": 123, "label": "Biltmore Forest, Buncombe County, NC", "cls": "place:village", "lat": 35.53, "lon": -82.53}]
+```
+
+Queries are normalized like the index (Rd = Road, N = North, ...), the last word matches as a prefix, and
+results rank by text match, importance (state > county > city > road > POI > address) and distance from the
+map center. A leading number switches to address mode (`1600 pennsylvania ave washington`); `lat, lon` is
+accepted directly.
+
+`GET /route?point=39.74,-104.99&point=41.26,-95.93&profile=car` forwards to GraphHopper and returns its
+answer: `paths[0]` holds `distance` (meters), `time` (milliseconds), `points` (GeoJSON LineString), `bbox`
+and `instructions`. `profile` is `car` or `foot`. Without a routing engine it answers 503.
+
+## Sharing built data
+
+`scripts/make-torrent.py` writes a `.torrent` for built files without copying them; see `torrents/` and
+[DATA.md](../DATA.md). Anything you share that was built from OpenStreetMap stays under the ODbL and needs the
+credit line "© OpenMapTiles © OpenStreetMap contributors".
