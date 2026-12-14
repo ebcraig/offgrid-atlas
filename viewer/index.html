@@ -53,7 +53,7 @@ map.addControl(new maplibregl.NavigationControl(),'top-right'); map.addControl(n
 map.on('mousemove',e=>{document.getElementById('pos').textContent=e.lngLat.lat.toFixed(5)+', '+e.lngLat.lng.toFixed(5);});
 const $=id=>document.getElementById(id);
 let services={search:false,routing:false};
-fetch('/status').then(r=>r.json()).then(s=>{services=s; $('status').textContent=(s.search?'search index: ready'+(s.search_meta&&s.search_meta.built?' ('+s.search_meta.built.slice(0,10)+')':''):'search index: not built')+' · routing: '+(s.routing?'ready':'engine not running');}).catch(()=>{$('status').textContent='served as plain files: search/routing need scripts/view.sh';});
+fetch('/status').then(r=>r.json()).then(s=>{services=s; $('status').textContent=(s.tiles===false?'no map yet: put us.pmtiles in place (DATA.md) · ':'')+(s.search?'search index: ready'+(s.search_meta&&s.search_meta.built?' ('+s.search_meta.built.slice(0,10)+')':''):'search index: not built')+' · routing: '+(s.routing?'ready':'engine not running');}).catch(()=>{$('status').textContent='served as plain files: search/routing need scripts/view.sh';});
 
 // ---------- search ----------
 let searchMarker=null, debounce=null;

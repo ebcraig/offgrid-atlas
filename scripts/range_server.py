@@ -3,7 +3,7 @@
   - static files with HTTP Range support (python's http.server lacks it; PMTiles needs byte ranges)
   - /search?q=...&lat=..&lon=..&limit=..   offline place/road/address search (search/places.sqlite)
   - /route?point=lat,lon&point=lat,lon&profile=car|foot   proxied to the local GraphHopper (http://localhost:8989)
-  - /status   which of the above are available
+  - /status   which of the above are available, and whether us.pmtiles is in place
 Usage: python3 range_server.py [port] [directory]   (default 8765, current directory)
 Listens on 127.0.0.1 only. HOST=0.0.0.0 serves the folder to your whole network, with no authentication."""
 import os, sys, re, json, sqlite3, http.server, socketserver, urllib.request, urllib.parse
@@ -39,7 +39,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         if db() is not None:
             try: built = dict(db().execute('select k, v from meta').fetchall())
             except Exception: pass
-        self.send_json(200, {'search': db() is not None, 'search_meta': built, 'routing': gh})
+        self.send_json(200, {'tiles': os.path.exists('us.pmtiles'), 'search': db() is not None, 'search_meta': built, 'routing': gh})
     def api_search(self, qs):
         if db() is None: return self.send_json(503, {'error': 'search index not built (scripts/build-search.sh)'})
         q = qs.get('q', [''])[0]
