@@ -4,7 +4,7 @@
 # adds detail to the terrain); /data/search/places.sqlite turns search on. See docs/reference.md, "The containers".
 # Directions come from a second image, routing/Dockerfile; compose.yaml runs the two together.
 
-FROM python:3.13-slim AS fonts
+FROM python:3.15-slim AS fonts
 # Glyphs for the three font stacks the OSM Bright style uses, from OpenMapTiles fonts v2.0 (Noto Sans, SIL OFL 1.1).
 ADD --checksum=sha256:3a7a6c2dcd940a840aa6ffac8f39758252a667a0b329945b071fb44bf00e7f47 \
     https://github.com/openmaptiles/fonts/releases/download/v2.0/v2.0.zip /tmp/fonts.zip
@@ -18,7 +18,7 @@ assert len(names) > 700, len(names)
 z.extractall('/fonts', names)
 PY
 
-FROM python:3.13-slim
+FROM python:3.15-slim
 LABEL org.opencontainers.image.source="https://github.com/ebcraig/offgrid-atlas" \
       org.opencontainers.image.description="A whole-US map that runs offline: browser viewer and search. Bring your own us.pmtiles, terrain.pmtiles or both." \
       org.opencontainers.image.licenses="MIT"
