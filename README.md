@@ -64,8 +64,19 @@ and in airplane mode, which is where I think a map earns its keep.
 
 ## OK, I'm In. What Do I Type?
 
-So where's the data? Not in git (it's 9.8 GB, and git would never forgive us). [DATA.md](DATA.md) lists the
-prebuilt sets and where each file goes. Get those first, then pick a door.
+So where's the data? Not in git (it's 9.8 GB, and git would never forgive us). It travels by BitTorrent: open
+one of these in any torrent client, and you're downloading the map from other people who already have it.
+
+| Set | What you get | Size | Torrent |
+| --- | --- | --- | --- |
+| Tiles | `us.pmtiles`: the whole US map. This one is all the viewer needs | 9.8 GB | [offgrid-atlas-us-2026-11-tiles.torrent](torrents/offgrid-atlas-us-2026-11-tiles.torrent) |
+| Search and routing | the search index and the GraphHopper routing graph | 19.8 GB | [offgrid-atlas-us-2026-11-search-routing.torrent](torrents/offgrid-atlas-us-2026-11-search-routing.torrent) |
+
+[DATA.md](DATA.md) has the magnet links, the checksums, where each file goes and the license (short version:
+it's OpenStreetMap data, it's free to share, and it asks for credit). If a torrent has nobody sharing it when
+you try, you can always build the same files yourself; that's the third door below.
+
+Get the tiles first, then pick a door.
 
 **Docker** (nothing to install but Docker). Put `us.pmtiles` in a folder, and `search/places.sqlite` beside it
 if you want search:
