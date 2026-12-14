@@ -90,11 +90,11 @@ class H(http.server.SimpleHTTPRequestHandler):
         path = self.translate_path(self.path)
         if os.path.isdir(path) or not os.path.exists(path):
             return super().send_head()
-        rng = self.headers.get('Range'); size = os.path.getsize(path); ctype = self.guess_type(path)
+        size = os.path.getsize(path); ctype = self.guess_type(path)
+        m = re.match(r'bytes=(\d*)-(\d*)', self.headers.get('Range') or '')
         f = open(path, 'rb')
-        if not rng:
+        if not m or not (m.group(1) or m.group(2)):     # no Range header, or one that cannot be read: the whole file
             self.send_response(200); self.send_header('Content-Type', ctype); self.send_header('Content-Length', str(size)); self.send_header('Accept-Ranges', 'bytes'); self.end_headers(); return f
-        m = re.match(r'bytes=(\d*)-(\d*)', rng)
         start = int(m.group(1)) if m.group(1) else max(0, size - int(m.group(2)))
         end = int(m.group(2)) if m.group(1) and m.group(2) else size - 1
         end = min(end, size - 1)
