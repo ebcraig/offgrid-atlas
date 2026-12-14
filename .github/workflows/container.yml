@@ -141,7 +141,9 @@ jobs:
           mkdir empty
           docker run -d --name waiting -v "$PWD/empty:/data:ro" ghcr.io/ebcraig/offgrid-atlas-routing:latest
           sleep 5
-          docker logs waiting | grep -q 'no routing graph'
+          # Into a file first: with pipefail, grep -q leaving at the first match can kill docker logs mid-write (exit 141).
+          docker logs waiting > waiting.log 2>&1
+          grep -q 'no routing graph' waiting.log
           test "$(docker inspect -f '{{.State.Running}}' waiting)" = true
           docker rm -f waiting
 
