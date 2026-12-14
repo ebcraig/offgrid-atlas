@@ -3,29 +3,32 @@
 *Erik Craig, 2026-12*
 
 You open the map on your phone, and it knows everything: the street you're on, the coffee place two blocks
-over, the fastest way to Omaha. It feels like the map lives in your pocket.
+over, the fastest way to Omaha, and whether that coffee place will still be open by the time you get there. It
+feels like the map lives in your pocket.
 
 It doesn't. (You probably suspected.) The map lives in a data center, and your phone is renting a view of it,
-one small square at a time. Drive past the last cell tower and the rental ends: a blue dot, a gray grid, and a
-spinner that is *very* optimistic about your situation. Oof.
+one small square at a time. So when you drive past the last cell tower, the rental ends: a blue dot, a gray grid, and
+a spinner that is *very* optimistic about your situation. Oof.
 
 **offgrid-atlas** is the other kind of map: the kind you *own*. It puts the whole United States on your own
 computer (every road, trail, creek, building outline and house number that OpenStreetMap knows about), and then
-it does the things the rented map does, with the Wi-Fi OFF:
+it does the things the rented map does, with the Wi-Fi OFF. (OpenStreetMap is the Wikipedia of maps: volunteers
+draw it, and anybody may use it.) So what can you do with a country in a folder?
 
 - **Look at it.** Pan and zoom the country in a browser, from the whole continent down to one driveway.
 - **Search it.** Places, roads and addresses, typed the way you'd actually type them (18.5 million rows in the
-  prebuilt index).
+  prebuilt index, and yes, the coffee place is in there).
 - **Get directions.** Driving or walking, coast to coast, answered in well under a second.
 - **Take it with you.** Export map tiles for the gizmos that *never* have internet: a mesh radio handheld, an
   e-reader, an SD card that lives in the glovebox.
 
 ## Wait, The Whole Country? How Big Is That?
 
-Smaller than you'd think! The raw OpenStreetMap file for the US is 12 GB. The finished map (vector tiles, zoom
-0 through 14) is a single 9.8 GB file, and building it took 13 minutes and 47 seconds on a 16-core Mac.
+Smaller than you'd think! The raw OpenStreetMap file for the US is 12 GB, and the finished map (vector tiles,
+zoom 0 through 14) is a single 9.8 GB file. And how long does a continent take to build? 13 minutes and 47
+seconds, on a 16-core Mac.
 
-That's the map. All of it. It fits on a thumb drive with room left over for your vacation photos.
+That's the map. All of it! It fits on a thumb drive with room left over for your vacation photos.
 
 Now, the *first* build didn't take 13 minutes; it took 40 seconds, and then it fell over. (The tile builder
 sizes one of its tables by the highest node ID in all of OpenStreetMap, which is about 13 billion, and not by
@@ -47,21 +50,22 @@ There's just enough glue in this repo to make five good open tools behave like o
   included).
 - **Export.** Plain `{z}/{x}/{y}.png` tiles for a box, a polygon or a corridor along a route.
 
-Here's the whole trick in one trip. Type `Denver to Omaha` into the search box, and you get 539 miles and 20
-turns back before you've let go of the Enter key. Press "Save for tiles", and that same drive becomes a
+OK, here's the whole trick in one trip. Type `Denver to Omaha` into the search box, and you get 539 miles and
+20 turns back before you've let go of the Enter key; press "Save for tiles", and that same drive becomes a
 corridor of map tiles, ready to copy onto a card. You just planned a road trip *and* packed the map for it,
 and at no point did anything ask the internet for permission.
 
-(Not bad for a folder of shell scripts.)
+(Not bad for a folder of shell scripts!)
 
 Is it as polished as the rented map? No. There's no traffic, no satellite view and nobody's restaurant
-reviews; what OpenStreetMap doesn't know, this doesn't know either. But it's yours, it's fast, and it works in
-a basement, on a mountain and in airplane mode, which is where I think a map earns its keep.
+reviews, and what OpenStreetMap doesn't know this doesn't know either, so if a road opened last month and no
+mapper has driven it yet, it isn't here. But it's yours, it's fast, and it works in a basement, on a mountain
+and in airplane mode, which is where I think a map earns its keep.
 
 ## OK, I'm In. What Do I Type?
 
-First you need the data (it isn't in git; it's 9.8 GB). [DATA.md](DATA.md) lists the prebuilt sets and where
-each file goes. Then pick a door.
+So where's the data? Not in git (it's 9.8 GB, and git would never forgive us). [DATA.md](DATA.md) lists the
+prebuilt sets and where each file goes. Get those first, then pick a door.
 
 **Docker** (nothing to install but Docker). Put `us.pmtiles` in a folder, and `search/places.sqlite` beside it
 if you want search:
@@ -70,7 +74,7 @@ if you want search:
 docker run --rm -p 127.0.0.1:8765:8765 -v /path/to/that/folder:/data:ro ghcr.io/ebcraig/offgrid-atlas
 ```
 
-Open http://localhost:8765/viewer/ and start zooming. With this repo checked out, `docker compose up` does the
+Open http://localhost:8765/viewer/ and start zooming! With this repo checked out, `docker compose up` does the
 same thing and reads the data from the checkout (or from `ATLAS_DATA=/some/folder`).
 
 **Straight from the checkout** (Python 3.9 or newer, nothing else):
@@ -96,8 +100,8 @@ Linux outside the container is untested (see below).
 
 ## Build On It
 
-This project is small on purpose, and I think the most interesting parts haven't been written yet. A few that
-are sitting right there:
+So what's missing? Plenty! This project is small on purpose, and I think the most interesting parts haven't
+been written yet. Here are a few that are just sitting there:
 
 - **Other places.** Nothing here is really about the United States except one bounding box and a file name.
   Point it at a [Geofabrik](https://download.geofabrik.de/) extract for Canada, for Europe, for your county.
@@ -113,7 +117,7 @@ are sitting right there:
   If you have the disk, keep one running.
 
 It's MIT licensed, so you don't have to ask. Fork it, bend it, open a pull request, or just open an issue and
-tell me what you built; a bug report with the exact command and the exact error is as welcome as a patch. And
+tell me what you built! A bug report with the exact command and the exact error is as welcome as a patch. And
 if you do put a country on an SD card, I'd like to hear which glovebox it ended up in.
 
 The rest of this page is reference.
