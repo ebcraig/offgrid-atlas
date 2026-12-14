@@ -30,7 +30,7 @@ jobs:
 
       # Tagged with the names compose.yaml uses, so that the test below runs exactly these builds.
       - name: Build the viewer image for this runner
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           load: true
@@ -39,7 +39,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=atlas
 
       - name: Build the routing image for this runner
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: routing
           load: true
@@ -144,7 +144,7 @@ jobs:
 
       - name: Publish the viewer image (amd64 and arm64)
         if: env.PUBLISH == 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -156,7 +156,7 @@ jobs:
       # Each image publishes on its own: a failure to push one does not hold the other back.
       - name: Publish the routing image (amd64 and arm64)
         if: ${{ !cancelled() && steps.login.outcome == 'success' }}
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: routing
           platforms: linux/amd64,linux/arm64
