@@ -24,11 +24,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # 3.9 is the oldest Python the scripts promise to run on; 3.x is the newest release.
-          - { os: ubuntu-latest, python: "3.9" }
+          # 3.x is the newest release. The scripts are written on macOS and must keep working there.
           - { os: ubuntu-latest, python: "3.x" }
-          # The scripts are written on macOS and must keep working there.
           - { os: macos-latest, python: "3.x" }
+          # 3.9 is the oldest Python the scripts promise to run on, and the one macOS itself ships.
+          - { os: macos-latest, python: "3.9" }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
