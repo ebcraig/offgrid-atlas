@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Local server for the offline map viewer.
+  - static files with HTTP Range support (python's http.server lacks it; PMTiles needs byte ranges)
+  - /search?q=...&lat=..&lon=..&limit=..   offline place/road/address search (search/places.sqlite)
+  - /route?point=lat,lon&point=lat,lon&profile=car|foot   proxied to the local GraphHopper (http://localhost:8989)
+  - /status   which of the above are available
+Usage: python3 range_server.py [port] [directory]   (default 8765, current directory)"""
+import os, sys, re, json, sqlite3, http.server, socketserver, urllib.request, urllib.parse
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import searchlib
+
+GH = os.environ.get('GRAPHHOPPER_URL', 'http://localhost:8989')
+_db = None
+def db():
+    global _db
+    if _db is None:
+        p = os.path.join(os.getcwd(), 'search', 'places.sqlite')
+        if os.path.exists(p):
+            _db = sqlite3.connect(f'file:{p}?mode=ro', uri=True, check_same_thread=False)
+    return _db
+
+class H(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        u = urllib.parse.urlsplit(self.path); qs = urllib.parse.parse_qs(u.query)
+        if u.path == '/search': return self.api_search(qs)
+        if u.path == '/route': return self.api_route(u.query)
+        if u.path == '/status': return self.api_status()
+        return super().do_GET()
+    def send_json(self, code, obj):
+        body = json.dumps(obj).encode()
+        self.send_response(code); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+    def api_status(self):
+        gh = False
+        try:
+            with urllib.request.urlopen(GH + '/info', timeout=2) as r: gh = r.status == 200
+        except Exception: pass
+        built = None
+        if db() is not None:
+            try: built = dict(db().execute('select k, v from meta').fetchall())
+            except Exception: pass
+        self.send_json(200, {'search': db() is not None, 'search_meta': built, 'routing': gh})
+    def api_search(self, qs):
+        if db() is None: return self.send_json(503, {'error': 'search index not built (scripts/build-search.sh)'})
+        q = qs.get('q', [''])[0]
+        f = lambda k: float(qs[k][0]) if k in qs else None
+        try: res = searchlib.search(db(), q, f('lat'), f('lon'), int(qs.get('limit', ['15'])[0]))
+        except Exception as e: return self.send_json(500, {'error': str(e)})
+        self.send_json(200, res)
+    def api_route(self, query):
+        extra = '&points_encoded=false&instructions=true&locale=en&calc_points=true'
+        try:
+            with urllib.request.urlopen(GH + '/route?' + query + extra, timeout=60) as r: body = r.read()
+            self.send_response(200); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+        except urllib.error.HTTPError as e:
+            body = e.read(); self.send_response(e.code); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+        except Exception as e:
+            self.send_json(503, {'error': f'routing engine not reachable at {GH} (scripts/graphhopper.sh serve): {e}'})
+    # ---- static files with Range ----
+    def send_head(self):
+        path = self.translate_path(self.path)
+        if os.path.isdir(path) or not os.path.exists(path):
+            return super().send_head()
+        rng = self.headers.get('Range'); size = os.path.getsize(path); ctype = self.guess_type(path)
+        f = open(path, 'rb')
+        if not rng:
+            self.send_response(200); self.send_header('Content-Type', ctype); self.send_header('Content-Length', str(size)); self.send_header('Accept-Ranges', 'bytes'); self.end_headers(); return f
+        m = re.match(r'bytes=(\d*)-(\d*)', rng)
+        start = int(m.group(1)) if m.group(1) else max(0, size - int(m.group(2)))
+        end = int(m.group(2)) if m.group(1) and m.group(2) else size - 1
+        end = min(end, size - 1)
+        if start > end or start >= size:
+            self.send_response(416); self.send_header('Content-Range', f'bytes */{size}'); self.end_headers(); f.close(); return None
+        self.send_response(206); self.send_header('Content-Type', ctype); self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
+        self.send_header('Content-Length', str(end - start + 1)); self.send_header('Accept-Ranges', 'bytes'); self.end_headers()
+        f.seek(start); self._range_len = end - start + 1
+        return f
+    def copyfile(self, src, dst):
+        n = getattr(self, '_range_len', None)
+        if n is None: return super().copyfile(src, dst)
+        while n > 0:
+            chunk = src.read(min(1 << 20, n))
+            if not chunk: break
+            dst.write(chunk); n -= len(chunk)
+        self._range_len = None
+    def end_headers(self):
+        self.send_header('Access-Control-Allow-Origin', '*'); super().end_headers()
+    def log_message(self, *a): pass
+
+if __name__ == '__main__':
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
+    if len(sys.argv) > 2: os.chdir(sys.argv[2])
+    socketserver.ThreadingTCPServer.allow_reuse_address = True
+    with socketserver.ThreadingTCPServer(('', port), H) as s:
+        print(f'serving {os.getcwd()} on http://localhost:{port}/ (Range, /search, /route, /status)'); s.serve_forever()

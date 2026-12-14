@@ -1,0 +1,18 @@
+# Data and tools are fetched or built locally; none of it belongs in git.
+/us-latest.osm.pbf
+/us-latest.osm.pbf.md5
+/us.pmtiles
+/us.pmtiles.sha256
+/data
+/tools
+/dist
+/style/fonts
+/style/*.zip
+/search/*.pbf
+/search/*.sqlite
+/search/*.log
+/search/tags-filter.clean
+/routing/graph-us
+/routing/*.log
+__pycache__/
+.DS_Store

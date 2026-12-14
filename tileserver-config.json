@@ -1,0 +1,14 @@
+{
+  "options": {
+    "paths": { "root": ".", "fonts": "style/fonts", "sprites": "style/sprites", "styles": "style", "mbtiles": "." , "pmtiles": "." },
+    "serveAllFonts": true,
+    "formatQuality": { "png": 90 },
+    "maxSize": 4096
+  },
+  "styles": {
+    "osm-bright": { "style": "osm-bright-tileserver.json", "tilejson": { "bounds": [-125.0, 24.0, -66.0, 50.0] } }
+  },
+  "data": {
+    "us": { "pmtiles": "us.pmtiles" }
+  }
+}

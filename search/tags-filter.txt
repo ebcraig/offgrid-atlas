@@ -1,0 +1,21 @@
+# osmium tags-filter expressions (OR'ed). Named features are selected later in Python; unnamed ones are dropped.
+n/place
+nwr/boundary=administrative
+nw/highway=motorway,trunk,primary,secondary,tertiary,unclassified,residential,living_street,motorway_link,trunk_link,primary_link,secondary_link,tertiary_link,path,pedestrian
+nwr/amenity
+nwr/shop
+nwr/tourism
+nwr/leisure
+nwr/office
+nwr/healthcare
+nwr/emergency=fire_hydrant_no
+nwr/natural=peak,water,wood,spring,bay,beach,cape,cave_entrance,ridge,saddle,hot_spring,glacier,volcano
+nwr/waterway=river,stream,canal,dam,waterfall
+nwr/landuse=cemetery,reservoir,forest,military,industrial,retail,commercial,quarry
+nwr/aeroway=aerodrome,helipad,heliport
+nwr/railway=station,halt
+nwr/man_made=tower,mast,communications_tower,lighthouse,water_tower,dam
+nwr/power=substation,plant
+nwr/historic
+nwr/addr:housenumber
+nwr/building=church,school,hospital,university,college,stadium,fire_station,police

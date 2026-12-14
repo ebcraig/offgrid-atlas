@@ -1,0 +1,124 @@
+<!doctype html><html><head><meta charset="utf-8"><title>US offline map (us.pmtiles)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="vendor/maplibre-gl.css"><script src="vendor/maplibre-gl.js"></script><script src="vendor/pmtiles.js"></script>
+<style>
+html,body,#map{height:100%;margin:0;font:13px system-ui}
+#panel{position:absolute;top:10px;left:10px;z-index:3;width:340px;background:#fff;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.35);padding:10px}
+#panel h1{font-size:14px;margin:0 0 6px}
+.row{display:flex;gap:6px;align-items:center;margin:4px 0}
+.row input[type=text]{flex:1;padding:5px 6px;border:1px solid #bbb;border-radius:4px;font:13px system-ui}
+button{padding:5px 8px;border:1px solid #999;border-radius:4px;background:#f4f4f4;cursor:pointer;font:12px system-ui}
+button.on{background:#dbe9ff;border-color:#5a8ad8}
+.results{max-height:220px;overflow:auto;border:1px solid #ddd;border-radius:4px;margin-top:2px;display:none;background:#fff}
+.results div{padding:4px 6px;cursor:pointer;border-bottom:1px solid #eee}
+.results div:hover{background:#eef4ff}
+.results small{color:#777;margin-left:4px}
+#status{color:#777;font-size:11px;margin-top:6px}
+#summary{font-weight:600;margin:6px 0 2px}
+#steps{max-height:260px;overflow:auto;border-top:1px solid #ddd;margin-top:4px}
+#steps div{padding:3px 4px;border-bottom:1px solid #f0f0f0;cursor:pointer}
+#steps div:hover{background:#eef4ff}
+#steps small{color:#777;float:right}
+#pos{position:absolute;bottom:28px;left:10px;z-index:2;background:rgba(255,255,255,.85);padding:2px 6px;border-radius:4px;font-size:12px}
+.hidden{display:none}
+</style></head>
+<body>
+<div id="panel">
+  <h1>Offline US map</h1>
+  <div class="row"><input type="text" id="q" placeholder="place, road, address, lat,lon  or  A to B" autocomplete="off"><button id="dirbtn" title="Directions">Directions</button></div>
+  <div class="results" id="qres"></div>
+  <div id="dir" class="hidden">
+    <div class="row"><span style="width:34px">From</span><input type="text" id="from" placeholder="search or click map" autocomplete="off"><button data-pick="from" class="pick" title="pick on map">map</button></div>
+    <div class="results" id="fromres"></div>
+    <div class="row"><span style="width:34px">To</span><input type="text" id="to" placeholder="search or click map" autocomplete="off"><button data-pick="to" class="pick" title="pick on map">map</button></div>
+    <div class="results" id="tores"></div>
+    <div class="row">
+      <select id="profile"><option value="car">Drive</option><option value="foot">Walk / hike</option></select>
+      <button id="swap" title="swap">&#8645;</button>
+      <button id="routebtn">Route</button>
+      <button id="clearbtn">Clear</button>
+      <button id="savebtn" class="hidden" title="download routes.json for scripts/export-raster.py --route">Save for tiles</button>
+    </div>
+    <div id="summary"></div>
+    <div id="steps"></div>
+  </div>
+  <div id="status">checking local services…</div>
+</div>
+<div id="pos"></div>
+<div id="map"></div>
+<script>
+const protocol=new pmtiles.Protocol(); maplibregl.addProtocol('pmtiles',protocol.tile);
+const map=new maplibregl.Map({container:'map',style:'../style/osm-bright-viewer.json',center:[-98.58,39.83],zoom:4,transformRequest:u=>({url:u.replace('http://localhost:8765',location.origin)}),hash:true,maxZoom:20});
+map.addControl(new maplibregl.NavigationControl(),'top-right'); map.addControl(new maplibregl.ScaleControl({unit:'imperial'}));
+map.on('mousemove',e=>{document.getElementById('pos').textContent=e.lngLat.lat.toFixed(5)+', '+e.lngLat.lng.toFixed(5);});
+const $=id=>document.getElementById(id);
+let services={search:false,routing:false};
+fetch('/status').then(r=>r.json()).then(s=>{services=s; $('status').textContent=(s.search?'search index: ready'+(s.search_meta&&s.search_meta.built?' ('+s.search_meta.built.slice(0,10)+')':''):'search index: not built')+' · routing: '+(s.routing?'ready':'engine not running');}).catch(()=>{$('status').textContent='served as plain files: search/routing need scripts/view.sh';});
+
+// ---------- search ----------
+let searchMarker=null, debounce=null;
+async function doSearch(q){
+  const c=map.getCenter();
+  const r=await fetch(`/search?q=${encodeURIComponent(q)}&lat=${c.lat.toFixed(4)}&lon=${c.lng.toFixed(4)}&limit=12`);
+  if(!r.ok){ const e=await r.json().catch(()=>({})); throw new Error(e.error||r.status); }
+  return r.json();
+}
+function attachSearch(inputId, resId, onPick){
+  const inp=$(inputId), res=$(resId);
+  inp.addEventListener('input',()=>{ clearTimeout(debounce); const q=inp.value.trim(); if(q.length<2){res.style.display='none';return;}
+    debounce=setTimeout(async()=>{ try{ const list=await doSearch(q); res.innerHTML='';
+      if(!list.length){res.innerHTML='<div><small>no match</small></div>';}
+      for(const it of list){ const d=document.createElement('div'); d.innerHTML=`${it.label}<small>${it.cls.replace(':',' ')}</small>`; d.onclick=()=>{res.style.display='none'; inp.value=it.label; onPick(it);}; res.appendChild(d); }
+      res.style.display='block'; }catch(e){ res.innerHTML=`<div><small>${e.message}</small></div>`; res.style.display='block'; } },200); });
+  inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ const first=res.querySelector('div'); if(first&&first.onclick) first.onclick(); } if(e.key==='Escape') res.style.display='none'; });
+}
+function showPlace(it){
+  if(searchMarker) searchMarker.remove();
+  searchMarker=new maplibregl.Marker({color:'#d33'}).setLngLat([it.lon,it.lat]).setPopup(new maplibregl.Popup({offset:20}).setText(it.label)).addTo(map);
+  const z=it.cls.startsWith('admin:4')?6:it.cls.startsWith('admin:6')?9:it.cls.startsWith('place:city')?11:it.cls.startsWith('place:')||it.cls.startsWith('admin:8')?13:it.cls==='address'?17:it.cls.startsWith('road:')?14:15;
+  map.flyTo({center:[it.lon,it.lat],zoom:z}); searchMarker.togglePopup();
+}
+attachSearch('q','qres',showPlace);
+// "A to B" typed in the main box: fill From/To and route
+$('q').addEventListener('keydown',async e=>{ if(e.key!=='Enter') return; const m=$('q').value.match(/^(.+?)\s+to\s+(.+)$/i); if(!m) return; e.stopImmediatePropagation(); $('qres').style.display='none';
+  $('dir').classList.remove('hidden'); $('dirbtn').classList.add('on');
+  try{ const [a,b]=await Promise.all([doSearch(m[1].trim()),doSearch(m[2].trim())]); if(!a.length||!b.length){ $('summary').textContent='could not find '+(a.length?m[2]:m[1]); return; }
+    setPoint('from',a[0].lat,a[0].lon,a[0].label); setPoint('to',b[0].lat,b[0].lon,b[0].label); $('routebtn').click(); }catch(err){ $('summary').textContent=err.message; } },true);
+
+// ---------- directions ----------
+const pts={from:null,to:null}; const markers={from:null,to:null}; let picking=null, lastRoute=null;
+$('dirbtn').onclick=()=>{ $('dir').classList.toggle('hidden'); $('dirbtn').classList.toggle('on'); };
+function setPoint(which, lat, lon, label){
+  pts[which]={lat,lon,label:label||`${lat.toFixed(5)}, ${lon.toFixed(5)}`}; $(which).value=pts[which].label;
+  if(markers[which]) markers[which].remove();
+  markers[which]=new maplibregl.Marker({color:which==='from'?'#2a7':'#36c'}).setLngLat([lon,lat]).addTo(map);
+}
+attachSearch('from','fromres',it=>setPoint('from',it.lat,it.lon,it.label));
+attachSearch('to','tores',it=>setPoint('to',it.lat,it.lon,it.label));
+document.querySelectorAll('.pick').forEach(b=>b.onclick=()=>{ picking=picking===b.dataset.pick?null:b.dataset.pick; document.querySelectorAll('.pick').forEach(x=>x.classList.toggle('on',x.dataset.pick===picking)); map.getCanvas().style.cursor=picking?'crosshair':''; });
+map.on('click',e=>{ if(!picking) return; setPoint(picking,e.lngLat.lat,e.lngLat.lng); picking=null; document.querySelectorAll('.pick').forEach(x=>x.classList.remove('on')); map.getCanvas().style.cursor=''; });
+map.on('contextmenu',e=>{ $('dir').classList.remove('hidden'); $('dirbtn').classList.add('on'); setPoint(pts.from&&!pts.to?'to':'from',e.lngLat.lat,e.lngLat.lng); });
+$('swap').onclick=()=>{ const a=pts.from, b=pts.to; pts.from=null; pts.to=null; if(b) setPoint('from',b.lat,b.lon,b.label); else {$('from').value=''; if(markers.from){markers.from.remove();markers.from=null;}} if(a) setPoint('to',a.lat,a.lon,a.label); else {$('to').value=''; if(markers.to){markers.to.remove();markers.to=null;}} };
+function clearRoute(){ if(map.getLayer('route-line')) map.removeLayer('route-line'); if(map.getLayer('route-casing')) map.removeLayer('route-casing'); if(map.getSource('route')) map.removeSource('route'); $('summary').textContent=''; $('steps').innerHTML=''; $('savebtn').classList.add('hidden'); lastRoute=null; }
+$('clearbtn').onclick=()=>{ clearRoute(); for(const k of ['from','to']){ pts[k]=null; $(k).value=''; if(markers[k]){markers[k].remove();markers[k]=null;} } };
+function fmtDist(m){ const mi=m/1609.344; return mi>=0.2?mi.toFixed(mi<10?1:0)+' mi':Math.round(m*3.28084)+' ft'; }
+function fmtTime(ms){ const min=Math.round(ms/60000); return min>=60?Math.floor(min/60)+' h '+(min%60)+' min':min+' min'; }
+$('routebtn').onclick=async()=>{
+  if(!pts.from||!pts.to){ $('summary').textContent='set From and To first'; return; }
+  $('summary').textContent='routing…';
+  const url=`/route?point=${pts.from.lat},${pts.from.lon}&point=${pts.to.lat},${pts.to.lon}&profile=${$('profile').value}`;
+  let j; try{ const r=await fetch(url); j=await r.json(); if(!r.ok||j.message||j.error) throw new Error(j.message||j.error||r.status); }catch(e){ $('summary').textContent='route failed: '+e.message; return; }
+  const p=j.paths[0]; lastRoute=p; clearRoute(); lastRoute=p;
+  map.addSource('route',{type:'geojson',data:{type:'Feature',geometry:p.points}});
+  map.addLayer({id:'route-casing',type:'line',source:'route',paint:{'line-color':'#fff','line-width':9,'line-opacity':.8}});
+  map.addLayer({id:'route-line',type:'line',source:'route',paint:{'line-color':'#2a62d8','line-width':5}});
+  const bb=p.bbox; map.fitBounds([[bb[0],bb[1]],[bb[2],bb[3]]],{padding:{top:40,left:380,right:40,bottom:40}});
+  $('summary').textContent=`${fmtDist(p.distance)} · ${fmtTime(p.time)} (${$('profile').value==='car'?'driving':'walking'})`;
+  const st=$('steps'); st.innerHTML='';
+  for(const ins of p.instructions){ const d=document.createElement('div'); d.innerHTML=`${ins.text}<small>${ins.distance>0?fmtDist(ins.distance):''}</small>`; const c=p.points.coordinates[ins.interval[0]]; d.onclick=()=>map.flyTo({center:c,zoom:15}); st.appendChild(d); }
+  $('savebtn').classList.remove('hidden');
+};
+$('savebtn').onclick=()=>{ if(!lastRoute) return; const name=(pts.from.label.split(',')[0]+'-'+pts.to.label.split(',')[0]).replace(/[^A-Za-z0-9-]+/g,'_'); const out={}; out[name]={coords:lastRoute.points.coordinates, distance_m:lastRoute.distance, time_ms:lastRoute.time, profile:$('profile').value};
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'})); a.download='routes.json'; a.click(); };
+document.addEventListener('click',e=>{ if(!e.target.closest('#panel')) document.querySelectorAll('.results').forEach(r=>r.style.display='none'); });
+</script></body></html>
