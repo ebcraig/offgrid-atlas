@@ -4,7 +4,8 @@
   - /search?q=...&lat=..&lon=..&limit=..   offline place/road/address search (search/places.sqlite)
   - /route?point=lat,lon&point=lat,lon&profile=car|foot   proxied to the local GraphHopper (http://localhost:8989)
   - /status   which of the above are available
-Usage: python3 range_server.py [port] [directory]   (default 8765, current directory)"""
+Usage: python3 range_server.py [port] [directory]   (default 8765, current directory)
+Listens on 127.0.0.1 only. HOST=0.0.0.0 serves the folder to your whole network, with no authentication."""
 import os, sys, re, json, sqlite3, http.server, socketserver, urllib.request, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import searchlib
@@ -90,5 +91,5 @@ if __name__ == '__main__':
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
     if len(sys.argv) > 2: os.chdir(sys.argv[2])
     socketserver.ThreadingTCPServer.allow_reuse_address = True
-    with socketserver.ThreadingTCPServer(('', port), H) as s:
+    with socketserver.ThreadingTCPServer((os.environ.get('HOST', '127.0.0.1'), port), H) as s:
         print(f'serving {os.getcwd()} on http://localhost:{port}/ (Range, /search, /route, /status)'); s.serve_forever()

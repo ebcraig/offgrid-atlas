@@ -49,7 +49,7 @@ elif a.route:
     polys=[left+right[::-1]]
 else:
     sys.exit('give --bbox, --geojson or --route/--name')
-# enumerate tiles whose centre (or any corner) falls inside a polygon
+# enumerate tiles whose center (or any corner) falls inside a polygon
 tiles=set()
 for ring in polys:
     lons=[p[0] for p in ring]; lats=[p[1] for p in ring]

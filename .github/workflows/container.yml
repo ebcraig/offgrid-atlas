@@ -1,0 +1,96 @@
+name: container
+
+# Builds the viewer image, proves it serves, and publishes it to ghcr.io on pushes to main and on v* tags.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths: [Dockerfile, .dockerignore, "viewer/**", "style/**", scripts/range_server.py, scripts/searchlib.py, .github/workflows/container.yml]
+  pull_request:
+    paths: [Dockerfile, .dockerignore, "viewer/**", "style/**", scripts/range_server.py, scripts/searchlib.py, .github/workflows/container.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build for this runner
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: offgrid-atlas:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          mkdir -p data/search
+          # A stand-in data file: the server must answer byte ranges on it, as the viewer needs for us.pmtiles.
+          head -c 1048576 /dev/urandom > data/us.pmtiles
+          python3 - <<'PY'
+          import sqlite3
+          db = sqlite3.connect('data/search/places.sqlite')
+          db.execute('create table feat(id integer primary key, name text, label text, cls text, rank integer, lat real, lon real, housenumber text)')
+          db.execute('create virtual table fts using fts5(name)')
+          db.execute("insert into feat values(1, 'Testville', 'Testville, NC', 'place:town', 14, 35.0, -80.0, null)")
+          db.execute("insert into fts(rowid, name) values(1, 'testville')")
+          db.execute('create table meta(k text, v text)')
+          db.execute("insert into meta values('built', '2026-01-01 00:00:00')")
+          db.commit()
+          PY
+          docker run -d --name atlas -p 127.0.0.1:8765:8765 -v "$PWD/data:/data:ro" offgrid-atlas:test
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/status >/dev/null 2>&1 && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8765/status | tee status.json
+          grep -q '"search": true' status.json
+          curl -fsS -o /dev/null http://127.0.0.1:8765/viewer/
+          curl -fsS -o /dev/null http://127.0.0.1:8765/style/osm-bright-viewer.json
+          curl -fsS -o /dev/null "http://127.0.0.1:8765/style/fonts/Noto%20Sans%20Regular/0-255.pbf"
+          curl -fsS -o /dev/null http://127.0.0.1:8765/style/sprites/sprite.json
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Range: bytes=0-1023' http://127.0.0.1:8765/us.pmtiles)" = 206
+          test "$(curl -s -H 'Range: bytes=0-1023' http://127.0.0.1:8765/us.pmtiles | wc -c)" = 1024
+          curl -fsS "http://127.0.0.1:8765/search?q=testville" | grep -q Testville
+          test "$(docker exec atlas id -un)" = nobody
+          docker logs atlas
+          docker rm -f atlas
+
+      - name: Image names
+        id: meta
+        if: github.event_name != 'pull_request'
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=sha,format=short
+
+      - name: Log in to ghcr.io
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish (amd64 and arm64)
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha

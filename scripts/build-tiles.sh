@@ -8,7 +8,7 @@ JAVA="${JAVA:-$([ -x /opt/homebrew/opt/openjdk/bin/java ] && echo /opt/homebrew/
 [ -f "$ROOT/tools/planetiler.jar" ] || { echo "missing tools/planetiler.jar: run ./bootstrap.sh tools"; exit 1; }
 [ -f "$ROOT/us-latest.osm.pbf" ] || { echo "missing us-latest.osm.pbf: run ./bootstrap.sh pbf"; exit 1; }
 cd "$ROOT"
-# Planetiler also needs Natural Earth, OSM water polygons and lake centrelines in data/sources/.
+# Planetiler also needs Natural Earth, OSM water polygons and lake centerlines in data/sources/.
 # It fetches them itself when any is missing; with all three present it runs with the network unplugged.
 DL=false
 for f in natural_earth_vector.sqlite.zip water-polygons-split-3857.zip lake_centerline.shp.zip; do

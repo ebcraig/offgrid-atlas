@@ -1,0 +1,16 @@
+# docker compose up     then open http://localhost:8765/viewer/
+# Reads us.pmtiles (and search/places.sqlite, if present) from this checkout, or from ATLAS_DATA=/some/folder.
+services:
+  atlas:
+    image: ghcr.io/ebcraig/offgrid-atlas:latest
+    build: .
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - "${ATLAS_DATA:-.}:/data:ro"
+    environment:
+      # Directions: run scripts/graphhopper.sh serve on the host. Remove this line if you do not use them.
+      GRAPHHOPPER_URL: "http://host.docker.internal:8989"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

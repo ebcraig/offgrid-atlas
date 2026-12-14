@@ -1,4 +1,4 @@
-"""Shared text normalisation and query logic for the offline place search (build-search.py writes, range_server.py reads)."""
+"""Shared text normalization and query logic for the offline place search (build-search.py writes, range_server.py reads)."""
 import math, re, sqlite3
 
 ABBR = {'road':'rd','street':'st','drive':'dr','avenue':'ave','lane':'ln','court':'ct','boulevard':'blvd','parkway':'pkwy','highway':'hwy','circle':'cir','place':'pl','terrace':'ter','trail':'trl','north':'n','south':'s','east':'e','west':'w','northeast':'ne','northwest':'nw','southeast':'se','southwest':'sw','route':'rte','mount':'mt','mountain':'mtn','saint':'st','fort':'ft','creek':'crk','township':'twp','county':'co'}

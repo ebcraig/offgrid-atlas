@@ -1,5 +1,5 @@
 #!/bin/bash
-# Serve us.pmtiles with tileserver-gl (vector + rasterised PNG) on http://localhost:8080  (PORT=8081 to change)
+# Serve us.pmtiles with tileserver-gl (vector + rasterized PNG) on http://localhost:8080  (PORT=8081 to change)
 # tileserver-gl 5.x needs Node 20, 22 or 24 (its native MapLibre renderer has no build for newer Node), so on a
 # Mac with a newer default Node install it under Homebrew's node@22:
 #   brew install node@22 && PATH=/opt/homebrew/opt/node@22/bin:$PATH npm install -g tileserver-gl

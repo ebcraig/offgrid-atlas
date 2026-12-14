@@ -3,7 +3,7 @@
 Nothing in this repository is map data. You either build it from raw OpenStreetMap (`README.md`, steps 1, 4, 5)
 or download a prebuilt set.
 
-## Licence
+## License
 
 - **OpenStreetMap data** is © OpenStreetMap contributors and licensed under the
   [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). You may copy, share and adapt it.
@@ -41,9 +41,9 @@ available only while someone seeds it; if a set is unreachable, build from sourc
 
 ## Raw sources (for building it yourself)
 
-| File | From | Licence |
+| File | From | License |
 |---|---|---|
 | `us-latest.osm.pbf` (12 GB) | https://download.geofabrik.de/north-america/us.html | ODbL |
 | `data/sources/natural_earth_vector.sqlite.zip` | Natural Earth (fetched by Planetiler) | public domain |
 | `data/sources/water-polygons-split-3857.zip` | osmdata.openstreetmap.de (fetched by Planetiler) | ODbL |
-| `data/sources/lake_centerline.shp.zip` | OSM lake centrelines (fetched by Planetiler) | ODbL |
+| `data/sources/lake_centerline.shp.zip` | OSM lake centerlines (fetched by Planetiler) | ODbL |

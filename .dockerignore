@@ -1,0 +1,12 @@
+# Keep the build context to the few megabytes the image needs; the map data is tens of gigabytes.
+*
+!viewer/
+!style/
+style/fonts
+style/*.zip
+!scripts/range_server.py
+!scripts/searchlib.py
+!LICENSE
+!NOTICE.md
+!DATA.md
+!licenses/
