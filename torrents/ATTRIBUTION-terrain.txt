@@ -1,0 +1,20 @@
+offgrid-atlas terrain data for the United States, fetched 2026-12-14
+Packaged with https://github.com/ebcraig/offgrid-atlas (scripts/build-terrain.py)
+
+These files are elevation tiles copied unchanged from Mapterhorn, https://mapterhorn.com
+(https://download.mapterhorn.com/planet.pmtiles, the tiles inside the box -125.5 24.0 -66.5 49.8).
+Terrarium-encoded WebP images, 512 pixels wide.
+
+  terrain.pmtiles        zoom 0-11, about 30 m per pixel
+  terrain-z12.pmtiles    zoom 12 alone, about 15 m per pixel; an add-on that needs terrain.pmtiles beside it
+
+(c) Mapterhorn. Mapterhorn builds its tiles from open elevation data and lists every source and its
+license at https://mapterhorn.com/attribution (JSON: https://download.mapterhorn.com/attribution.json).
+Inside the United States the source is the U.S. Geological Survey 3D Elevation Program, a U.S. Government
+work in the public domain. The box also reaches into Canada and Mexico, where other sources on that list
+apply, among them Natural Resources Canada (Open Government Licence - Canada) and Copernicus GLO-30
+(Copernicus free and open license). The files do not record which source a given tile came from.
+
+Nothing here comes from OpenStreetMap.
+
+Credit line for any map made from these files:  (c) Mapterhorn, https://mapterhorn.com/attribution
