@@ -3,6 +3,8 @@
 /us-latest.osm.pbf.md5
 /us.pmtiles
 /us.pmtiles.sha256
+/terrain*.pmtiles
+/terrain*.pmtiles.part*
 /data
 /tools
 /dist
