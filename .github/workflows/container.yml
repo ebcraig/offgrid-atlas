@@ -134,6 +134,7 @@ jobs:
             type=sha,format=short
 
       - name: Log in to ghcr.io
+        id: login
         if: env.PUBLISH == 'true'
         uses: docker/login-action@v4
         with:
@@ -152,8 +153,9 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=atlas
 
+      # Each image publishes on its own: a failure to push one does not hold the other back.
       - name: Publish the routing image (amd64 and arm64)
-        if: env.PUBLISH == 'true'
+        if: ${{ !cancelled() && steps.login.outcome == 'success' }}
         uses: docker/build-push-action@v6
         with:
           context: routing
