@@ -1,0 +1,118 @@
+# AGENTS.md
+
+Briefing for coding agents working in this repository. Humans: [CONTRIBUTING.md](CONTRIBUTING.md) covers the
+same ground at a friendlier pace.
+
+## What this is
+
+offgrid-atlas serves a map of the whole United States from local files, with search, directions and tile
+export, and no network at run time. It is glue around Planetiler, MapLibre GL JS, PMTiles, SQLite FTS5 and
+GraphHopper. There is no package manifest, no build step and no test framework: the code is bash, Python and
+one HTML file.
+
+## Do not destroy the data
+
+A checkout may hold, or link to, about 30 GB of built data that takes hours and 40 GB of RAM to rebuild:
+`us.pmtiles`, `search/places.sqlite`, `routing/graph-us/`, `us-latest.osm.pbf`. These are ignored by git, so
+`git status` will not show that you damaged them, and they are often symlinks to files elsewhere on disk.
+
+- **Never run these in a checkout that has real data, unless the user asked for a rebuild:**
+  `scripts/build-tiles.sh` (overwrites `us.pmtiles` with `--force`, through a symlink too),
+  `scripts/build-search.sh` (deletes and rebuilds `search/places.sqlite`),
+  `scripts/graphhopper.sh import` (writes `routing/graph-us/`), `./bootstrap.sh pbf` (12 GB download).
+- To exercise them, make a second clone in a scratch directory and build the Washington, DC test atlas there
+  ([recipe](CONTRIBUTING.md#a-test-atlas-in-a-minute); about a minute).
+- Never `git add -A` without reading `git status` first, and never use `git clean -x` here: it deletes the
+  ignored data. Never commit map data, extracts, `tools/`, `data/` or `style/fonts/`.
+- Serving is safe: `scripts/view.sh` and `scripts/graphhopper.sh serve` do not modify the data.
+
+## Map of the code
+
+| Path | Role |
+| --- | --- |
+| `viewer/index.html` | The whole front end: MapLibre map, search box, directions panel. Inline CSS and JS, no build. `viewer/vendor/` holds pinned MapLibre 4.7.1 and PMTiles 3.2.1 |
+| `scripts/range_server.py` | The only server users run: static files with HTTP Range (PMTiles needs it), `/search`, `/route` (proxy to GraphHopper), `/status`. Standard library only |
+| `scripts/searchlib.py` | Query normalization and ranking over `places.sqlite` (tables `feat`, `fts`, `meta`) |
+| `scripts/build-search.sh`, `build-search.py` | Build `places.sqlite` from the PBF with osmium, pyosmium and shapely |
+| `scripts/build-tiles.sh` | Planetiler: PBF to `us.pmtiles` |
+| `scripts/graphhopper.sh`, `routing/config.yml` | GraphHopper 11.1 import and serve, profiles `car` and `foot` |
+| `scripts/serve.sh`, `tileserver-config.json`, `scripts/export-raster.py` | Raster tile rendering and export |
+| `scripts/make-torrent.py`, `torrents/` | Packaging of the prebuilt data |
+| `style/` | OSM Bright style. `osm-bright-viewer.json` is the browser's copy, `osm-bright-tileserver.json` is tileserver-gl's |
+| `Dockerfile`, `routing/Dockerfile`, `routing/entrypoint.sh`, `compose.yaml` | The two images and how they run together |
+| `.github/workflows/container.yml` | CI: builds both images and tests them end to end with compose |
+| `bootstrap.sh` | Pinned, checksum-verified downloads of tools and fonts |
+| `docs/reference.md` | Flags, files, measured numbers, the HTTP API |
+
+Ports: 8765 viewer server, 8989 GraphHopper (8990 its admin port), 8080 tileserver-gl.
+
+## Commands
+
+```sh
+scripts/view.sh                          # serve the checkout on 127.0.0.1:8765 (PORT=8799 for a spare port)
+scripts/graphhopper.sh serve             # routing engine on :8989; needs routing/graph-us and Java 25+
+curl -s localhost:8765/status            # {"tiles": .., "search": .., "routing": ..}
+docker compose up -d --build             # both containers from this checkout (ATLAS_DATA=/data/folder)
+```
+
+Before you call a change done:
+
+```sh
+for f in bootstrap.sh scripts/*.sh routing/entrypoint.sh; do bash -n "$f"; done
+python3 -m py_compile scripts/*.py
+```
+
+Then exercise what you touched against a running server: the `curl` checks in
+[CONTRIBUTING.md](CONTRIBUTING.md#check-your-change), and for viewer changes load the page and read the
+browser console. Syntax checks alone prove little here. If no data is available, say plainly which checks you
+could not run. Stop any server you started.
+
+## Invariants
+
+1. **Offline at run time.** No CDN, web font, hosted tile or telemetry URL anywhere the viewer or servers
+   load from. New browser libraries are vendored, pinned and recorded in `NOTICE.md` with a license text in
+   `licenses/`.
+2. **Downloads are pinned and verified.** A version and a SHA-256 for everything `bootstrap.sh` or a
+   Dockerfile fetches. The GraphHopper jar hash appears in `bootstrap.sh` and `routing/Dockerfile`, the fonts
+   hash in `bootstrap.sh` and `Dockerfile`; each pair must match.
+3. **The runtime server stays standard-library Python** (3.9 or newer). The viewer image installs no
+   packages. Only `build-search.py` may import third-party modules.
+4. **Servers bind to `127.0.0.1` by default.** Nothing has authentication. Compose publishes on
+   `127.0.0.1` and mounts the data read-only; both containers run as `nobody`.
+5. **The credit "© OpenMapTiles © OpenStreetMap contributors" stays visible** on the map and in exports.
+6. **Docs carry measured numbers.** Do not invent sizes or timings. Re-measure, or mark the claim as
+   untested.
+
+## Things that will bite you
+
+- **Search normalization lives in two places.** `norm` and `ABBR` exist in both `scripts/searchlib.py` (query
+  side) and `scripts/build-search.py` (index side). A change to one without the other, or without rebuilding
+  the index, quietly breaks matching.
+- **The style has `http://localhost:8765` baked in** for glyphs and sprites. `transformRequest` in the viewer
+  rewrites it to the page's own origin; keep that when you touch map setup.
+- **Three lists name the files the viewer image needs:** `COPY` lines in `Dockerfile`, the allow-list in
+  `.dockerignore`, and `paths:` in the workflow (twice). Add a file to all of them or CI will not see it.
+- **`routing/.dockerignore` is an allow-list too**, because a built 13 GB graph can sit in that folder.
+- **GraphHopper writes a lock file beside the graph even to read it.** `routing/entrypoint.sh` links the
+  graph into a scratch folder so `/data` can stay read-only. Do not "simplify" that away.
+- **A routing graph loads only in the GraphHopper version that built it.** Bumping the version invalidates
+  the prebuilt torrent; say so in the change.
+- **Planetiler needs `--storage=mmap`.** With `ram` it sizes a table by the highest OpenStreetMap node ID and
+  asks for 100 GB of heap.
+- **Everything is named `us`** (`us.pmtiles`, `graph-us`, `us-latest.osm.pbf`) even when a smaller region is
+  inside.
+- **Scripts were written on macOS.** They prefer Homebrew paths when present (`/opt/homebrew/opt/openjdk`,
+  `node@22`) and fall back to `PATH`. Keep both branches working; BSD and GNU tools differ (`md5` versus
+  `md5sum`, for one).
+- **Images in `docs/images/` are real captures of the viewer.** `hero.html` is the source of `hero.webp` and
+  says how to rebuild it. If you change how the viewer looks, say that the screenshots are out of date; do not
+  fake new ones.
+
+## Commits and pull requests
+
+- Small, single-topic commits with a plain subject that names the area: `Search: rank exact matches first`.
+- Update `README.md` (user-facing behavior) and `docs/reference.md` (flags, files, numbers) in the same change.
+- Commits, pull requests and issues name the human author only. Do not add `Co-Authored-By` trailers,
+  session links or "generated with" footers for yourself or any other tool.
+- Do not push, tag, open pull requests or change repository settings unless the user asked for it.
+- In the pull request text, list what you ran and what you could not verify.
