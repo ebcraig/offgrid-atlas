@@ -12,3 +12,7 @@ updates:
     directory: /routing
     schedule:
       interval: weekly
+  - package-ecosystem: docker
+    directory: /api
+    schedule:
+      interval: weekly

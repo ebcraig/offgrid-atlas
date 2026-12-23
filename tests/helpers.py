@@ -4,7 +4,8 @@ import contextlib, hashlib, http.server, json, os, random, socket, subprocess, s
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(REPO, 'scripts')
-sys.path.insert(0, SCRIPTS)
+API = os.path.join(REPO, 'api')
+sys.path[:0] = [SCRIPTS, API]
 import pmtileslib as pm  # noqa: E402
 
 def read(*parts, mode='r'):
@@ -15,10 +16,10 @@ def free_port():
     with socket.socket() as s:
         s.bind(('127.0.0.1', 0)); return s.getsockname()[1]
 
-def get(url, headers=None, timeout=10):
-    """-> (status, headers, body); HTTP errors are returned, not raised."""
+def get(url, headers=None, timeout=10, data=None, method=None):
+    """-> (status, headers, body); HTTP errors are returned, not raised. With data it is a POST."""
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers or {}), timeout=timeout) as r:
+        with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers or {}, method=method), timeout=timeout) as r:
             return r.status, r.headers, r.read()
     except urllib.error.HTTPError as e:
         with e: return e.code, e.headers, e.read()
@@ -28,25 +29,29 @@ def get_json(url, **kw):
     return status, json.loads(body)
 
 @contextlib.contextmanager
-def atlas_server(directory, graphhopper=None):
-    """Run scripts/range_server.py on a free port, serving `directory`. Yields its base URL.
-    The routing engine address defaults to a closed port, so a GraphHopper running on this machine is never touched."""
-    port = free_port()
-    env = dict(os.environ, GRAPHHOPPER_URL=graphhopper or f'http://127.0.0.1:{free_port()}', PYTHONDONTWRITEBYTECODE='1')
-    env.pop('HOST', None)
-    p = subprocess.Popen([sys.executable, os.path.join(SCRIPTS, 'range_server.py'), str(port), directory],
-                         env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    base = f'http://127.0.0.1:{port}'
+def _running(script, directory, stdout=subprocess.DEVNULL, **env):
+    """Run a server script on a free port with `directory` as its folder. Yields its base URL."""
+    port = free_port(); name = os.path.basename(script); env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1', **env); env.pop('HOST', None)
+    p = subprocess.Popen([sys.executable, script, str(port), directory], env=env, stdout=stdout, stderr=subprocess.PIPE)
     try:
         for _ in range(100):
-            if p.poll() is not None: raise RuntimeError('range_server.py exited: ' + p.stderr.read().decode())
+            if p.poll() is not None: raise RuntimeError(f'{name} exited: ' + p.stderr.read().decode())
             try:
                 with socket.create_connection(('127.0.0.1', port), timeout=0.2): break
             except OSError: time.sleep(0.05)
-        else: raise RuntimeError('range_server.py did not start')
-        yield base
+        else: raise RuntimeError(f'{name} did not start')
+        yield f'http://127.0.0.1:{port}'
     finally:
         p.terminate(); p.wait(timeout=10); p.stderr.close()
+
+def atlas_server(directory, graphhopper=None):
+    """scripts/range_server.py. The routing engine address defaults to a closed port, so a GraphHopper running on this
+    machine is never touched."""
+    return _running(os.path.join(SCRIPTS, 'range_server.py'), directory, GRAPHHOPPER_URL=graphhopper or f'http://127.0.0.1:{free_port()}')
+
+def api_server(directory, keyfile, log=subprocess.DEVNULL, **env):
+    """api/server.py with its own key list; `log` is an open file for what it prints."""
+    return _running(os.path.join(API, 'server.py'), directory, stdout=log, ATLAS_KEYS_FILE=keyfile, **env)
 
 @contextlib.contextmanager
 def http_stub(handler):
@@ -67,7 +72,7 @@ def run_script(name, *args, cwd, timeout=120):
     return subprocess.run([sys.executable, os.path.join(SCRIPTS, name), *map(str, args)], cwd=cwd, timeout=timeout,
                           capture_output=True, text=True, env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))
 
-def write_archive(path, tiles, minzoom, maxzoom, bounds=(-180, -85, 180, 85), metadata=None, leaf_size=4096):
+def write_archive(path, tiles, minzoom, maxzoom, bounds=(-180, -85, 180, 85), metadata=None, leaf_size=4096, **header):
     """Write a PMTiles archive from {(z, x, y): bytes}. Equal bodies are stored once, as real archives do."""
     with open(path, 'w+b') as f:
         f.write(b'\0' * pm.ROOT_MAX); entries = []; pos = 0; where = {}
@@ -75,7 +80,7 @@ def write_archive(path, tiles, minzoom, maxzoom, bounds=(-180, -85, 180, 85), me
             if body not in where:
                 where[body] = pos; f.write(body); pos += len(body)
             entries.append((tid, 1, where[body], len(body)))
-        return pm.finish(f, entries, {'tile_type': 4, 'min_zoom': minzoom, 'max_zoom': maxzoom, 'bounds': list(bounds)},
+        return pm.finish(f, entries, {'tile_type': 4, 'min_zoom': minzoom, 'max_zoom': maxzoom, 'bounds': list(bounds), **header},
                          metadata or {'encoding': 'terrarium'}, leaf_size=leaf_size)
 
 def fake_tile(z, x, y, size=64, mark=''):

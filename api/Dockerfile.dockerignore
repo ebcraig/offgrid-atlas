@@ -1,0 +1,14 @@
+# The build context is the repository root, which can hold tens of gigabytes of map data, and keys.
+*
+!api/requirements.txt
+!api/server.py
+!api/heights.py
+!api/keys.py
+!api/openapi.json
+!scripts/pmtileslib.py
+!style/api-light.json
+!style/api-dark.json
+!LICENSE
+!NOTICE.md
+!DATA.md
+!licenses/

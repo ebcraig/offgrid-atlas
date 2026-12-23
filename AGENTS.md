@@ -35,8 +35,11 @@ and `terrain-z12.pmtiles` (4.7 and 14.3 GB downloads). These are ignored by git,
 | Path | Role |
 | --- | --- |
 | `viewer/index.html` | The whole front end: MapLibre map, search box, directions panel, Terrain toggle. Inline CSS and JS, no build. `viewer/vendor/` holds pinned MapLibre 4.7.1, PMTiles 3.2.1 and maplibre-contour 0.2.0 |
-| `scripts/range_server.py` | The only server users run: static files with HTTP Range (PMTiles needs it), `/search`, `/route` (proxy to GraphHopper), `/terrain/{z}/{x}/{y}`, `/status`. Standard library only |
-| `scripts/pmtileslib.py` | PMTiles v3 reader and writer, standard library only. The server reads the terrain files with it; `build-terrain.py` writes with it |
+| `scripts/range_server.py` | The viewer's server: static files with HTTP Range (PMTiles needs it), `/search`, `/route` (proxy to GraphHopper), `/terrain/{z}/{x}/{y}`, `/status`. Standard library only |
+| `api/server.py` | The map API for other programs, a second server with its own container: tiles, styles, fonts, heights, one key per app. `api/openapi.json` is its contract, `docs/api.md` its manual |
+| `api/heights.py`, `api/keys.py` | Ground heights from the terrain tiles (the one use of Pillow); the key list and the command that edits it (standard library, runs on the host) |
+| `style/api-light.json`, `style/api-dark.json` | The API's two map styles, adapted from Positron and Dark Matter. The server fills in `sources` and `glyphs` |
+| `scripts/pmtileslib.py` | PMTiles v3 reader and writer, standard library only. Both servers read with it; `build-terrain.py` writes with it |
 | `scripts/build-terrain.py` | Copies a region's elevation tiles out of Mapterhorn's planet archive by HTTP range into `terrain.pmtiles` (zoom 0-11) or, with `--detail`, `terrain-z12.pmtiles` (zoom 12 alone). Standard library only |
 | `scripts/searchlib.py` | Query normalization and ranking over `places.sqlite` (tables `feat`, `fts`, `meta`) |
 | `scripts/build-search.sh`, `build-search.py` | Build `places.sqlite` from the PBF with osmium, pyosmium and shapely |
@@ -45,14 +48,14 @@ and `terrain-z12.pmtiles` (4.7 and 14.3 GB downloads). These are ignored by git,
 | `scripts/serve.sh`, `tileserver-config.json`, `scripts/export-raster.py` | Raster tile rendering and export |
 | `scripts/make-torrent.py`, `torrents/` | Packaging of the prebuilt data |
 | `style/` | OSM Bright style. `osm-bright-viewer.json` is the browser's copy, `osm-bright-tileserver.json` is tileserver-gl's |
-| `Dockerfile`, `routing/Dockerfile`, `routing/entrypoint.sh`, `compose.yaml` | The two images and how they run together |
+| `Dockerfile`, `routing/Dockerfile`, `routing/entrypoint.sh`, `api/Dockerfile`, `compose.yaml` | The three images and how they run together; the API only with `--profile api` |
 | `tests/` | Unit tests, standard library only. They start the real server on a spare port against temporary folders, and feed the scripts from local stand-ins: no map data, no network |
 | `.github/workflows/tests.yml` | CI: the unit tests on Linux and macOS with the newest Python, and on macOS with 3.9 |
-| `.github/workflows/container.yml` | CI: builds both images and tests them end to end with compose |
+| `.github/workflows/container.yml` | CI: builds the images, tests them end to end with compose, and runs `tests/test_api.py` inside the API image |
 | `bootstrap.sh` | Pinned, checksum-verified downloads of tools and fonts |
 | `docs/reference.md` | Flags, files, measured numbers, the HTTP API |
 
-Ports: 8765 viewer server, 8989 GraphHopper (8990 its admin port), 8080 tileserver-gl.
+Ports: 8765 viewer server, 8766 map API, 8989 GraphHopper (8990 its admin port), 8080 tileserver-gl.
 
 ## Commands
 
@@ -60,7 +63,8 @@ Ports: 8765 viewer server, 8989 GraphHopper (8990 its admin port), 8080 tileserv
 scripts/view.sh                          # serve the checkout on 127.0.0.1:8765 (PORT=8799 for a spare port)
 scripts/graphhopper.sh serve             # routing engine on :8989; needs routing/graph-us and Java 25+
 curl -s localhost:8765/status            # {"tiles": .., "search": .., "routing": ..}
-docker compose up -d --build             # both containers from this checkout (ATLAS_DATA=/data/folder)
+docker compose up -d --build             # viewer and routing from this checkout (ATLAS_DATA=/data/folder); --profile api adds the API
+python3 api/server.py 8766 /data/folder  # the map API without Docker; heights need Pillow
 ```
 
 Before you call a change done:
@@ -70,7 +74,8 @@ python3 -m unittest discover -s tests    # about ten seconds; safe beside real d
 ```
 
 That covers the syntax of every script, the server's routes, the PMTiles code, search ranking, the terrain
-builder, tile export, torrents, and most of the invariants below. Add a test with a fix or a feature in any of
+builder, tile export, torrents, the map API, and most of the invariants below. Tests that need Pillow are skipped
+without it. Add a test with a fix or a feature in any of
 those. It does not cover the viewer in a browser, the shell scripts' behavior or the real data.
 
 Then exercise what you touched against a running server: the `curl` checks in
@@ -87,13 +92,17 @@ could not run. Stop any server you started.
    Dockerfile fetches. The GraphHopper jar hash appears in `bootstrap.sh` and `routing/Dockerfile`, the fonts
    hash in `bootstrap.sh` and `Dockerfile`; each pair must match.
 3. **The runtime server stays standard-library Python** (3.9 or newer). The viewer image installs no
-   packages. Only `build-search.py` may import third-party modules.
-4. **Servers bind to `127.0.0.1` by default.** Nothing has authentication. Compose publishes on
-   `127.0.0.1` and mounts the data read-only; both containers run as `nobody`.
+   packages. Only `build-search.py` may import third-party modules, with one exception: the map API's image installs
+   Pillow, pinned and hash-checked in `api/requirements.txt`, because terrain tiles are WebP images and the standard
+   library cannot open one. It opens tiles from the atlas's own files and nothing a caller sends. No second package.
+4. **Servers bind to `127.0.0.1` by default.** Only the map API has authentication; the viewer has none. Compose
+   publishes on `127.0.0.1` and mounts the data and the keys read-only; every container runs as `nobody`.
 5. **The credit "© OpenMapTiles © OpenStreetMap contributors" stays visible** on the map and in exports, and
    "© Mapterhorn" beside it whenever Terrain is on.
 6. **Docs carry measured numbers.** Do not invent sizes or timings. Re-measure, or mark the claim as
    untested.
+7. **The API's `v1` only grows, and it keeps no places.** Change `api/openapi.json` with the server; add, never rename,
+   remove or redefine. Nothing it logs may hold an address, a place, a tile number or a key.
 
 ## Things that will bite you
 
@@ -119,6 +128,11 @@ could not run. Stop any server you started.
 - **Three lists name the files the viewer image needs:** `COPY` lines in `Dockerfile`, the allow-list in
   `.dockerignore`, and `paths:` in the workflow (twice). Add a file to all of them or CI will not see it;
   `tests/test_repo.py` fails when they disagree.
+- **The API image has the same three lists:** `COPY` in `api/Dockerfile`, `api/Dockerfile.dockerignore` (Docker prefers
+  it to the root one because of its name) and `paths:`. A new Python in `api/Dockerfile` needs new wheel hashes in
+  `api/requirements.txt`, and the build fails until they are there.
+- **The key list is replaced, not edited,** so that a server never reads half of one. A container therefore has to mount
+  its folder.
 - **`routing/.dockerignore` is an allow-list too**, because a built 13 GB graph can sit in that folder.
 - **GraphHopper writes a lock file beside the graph even to read it.** `routing/entrypoint.sh` links the
   graph into a scratch folder so `/data` can stay read-only. Do not "simplify" that away.

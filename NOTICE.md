@@ -1,6 +1,6 @@
 # Third-party software and data
 
-The MIT license in `LICENSE` covers the files written for this project: everything in `scripts/`,
+The MIT license in `LICENSE` covers the files written for this project: everything in `scripts/` and `api/`,
 `viewer/index.html`, `bootstrap.sh`, the configs and the docs. The pieces below keep their own licenses.
 
 ## Shipped in this repository
@@ -11,6 +11,7 @@ The MIT license in `LICENSE` covers the files written for this project: everythi
 | `viewer/vendor/pmtiles.js` | PMTiles 3.2.1 | BSD 3-Clause, https://github.com/protomaps/PMTiles/blob/main/LICENSE |
 | `viewer/vendor/maplibre-contour.js` | maplibre-contour 0.2.0 (`dist/index.min.js` from the npm package, unmodified) | BSD 3-Clause, https://github.com/onthegomap/maplibre-contour/blob/main/LICENSE |
 | `style/osm-bright-gl-style-master/`, `style/osm-bright-*.json`, `style/sprites/` | OSM Bright GL style (the two JSON files are copies with local source, font and sprite paths) | Code BSD 3-Clause, design CC-BY 4.0; full text in `style/osm-bright-gl-style-master/LICENSE.md`. Copyright MapTiler.com and OpenMapTiles contributors; derived from Mapbox Open Styles |
+| `style/api-light.json`, `style/api-dark.json` | Positron and Dark Matter GL styles by OpenMapTiles, adapted: other colors, Noto Sans only, no icons, ferry names left out | Code BSD 3-Clause, design CC-BY 4.0; full text in `licenses/Positron-and-Dark-Matter-LICENSE.md`. Copyright MapTiler.com and OpenMapTiles contributors, and CartoDB Inc.; derived from CartoDB Basemaps |
 | `routing/config-example-11.1.yml` | GraphHopper's example config | Apache 2.0 |
 
 Full license texts for the pieces above are in `licenses/`. `routing/config.yml` is a modified copy of GraphHopper's
@@ -30,6 +31,12 @@ With Terrain on, the corner also credits "© Mapterhorn", the source of the elev
 | pyosmium, Shapely | BSD |
 
 Installed separately by you: tileserver-gl (BSD 2-Clause), osmium-tool (GPL 3; run as a program, not linked), Java, Node, Python.
+
+## Installed in the map API's image (not in the repository)
+
+| What | License |
+|---|---|
+| Pillow 13.0.0, with the image libraries in its wheel | MIT-CMU; its license file, and those of the libraries, are in the image beside it |
 
 ## Data
 
