@@ -283,6 +283,10 @@ class Service(unittest.TestCase):
         for secret in ['12.345', '98.765', 'streets/', 'v=mark', '127.0.0.1'] + list(self.key.values()): self.assertNotIn(secret, log)
         self.assertNotRegex(log, r'(?i)traceback|error')
 
+    def test_starting_looks_up_no_names(self):
+        from unittest import mock
+        with mock.patch('socket.getfqdn', side_effect=AssertionError('a name lookup')): api.Server(('127.0.0.1', 0), self.data, self.keys).server_close()
+
     def test_many_at_once(self):
         out = []; work = lambda: out.append(self.call('/tiles/streets/2/1/1')[0]); ts = [threading.Thread(target=work) for _ in range(60)]
         for t in ts: t.start()

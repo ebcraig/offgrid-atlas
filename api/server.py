@@ -98,10 +98,11 @@ def takes_gzip(header):
     """Whether an Accept-Encoding header allows gzip."""
     for part in (header or '').lower().split(','):
         name, _, q = part.partition(';')
-        if name.strip() in ('gzip', '*'): return not re.fullmatch(r'\s*q\s*=\s*0(\.0*)?\s*', q)
+        if name.strip() in ('gzip', '*'): return q.replace(' ', '') not in ('q=0', 'q=0.0', 'q=0.00', 'q=0.000')      # all the zeros HTTP allows
     return False
 
-class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
+class Server(socketserver.ThreadingTCPServer):
+    # Not http.server's own class: that one looks up this machine's name before it starts, which took a Mac half a minute.
     daemon_threads = True; allow_reuse_address = True; request_queue_size = 64
     def __init__(self, address, folder, keyfile, usage_every=3600):
         super().__init__(address, Handler); self.atlas = Atlas(folder); self.keys = keylib.Keys(keyfile); self.keylock = threading.Lock()
