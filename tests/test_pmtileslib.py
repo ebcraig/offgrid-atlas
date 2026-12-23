@@ -22,6 +22,16 @@ class TileId(unittest.TestCase):
             (x1, y1), (x2, y2) = where[a], where[b]
             self.assertEqual(abs(x1 - x2) + abs(y1 - y2), 1)
 
+class KeepingDirectories(unittest.TestCase):
+    def test_a_limit_on_parsed_directories_changes_no_answer(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'a.pmtiles'); tiles = {(4, x, y): fake_tile(4, x, y) for x in range(16) for y in range(16)}; write_archive(path, tiles, 4, 4, leaf_size=16)
+            every, few = pm.Reader(path), pm.Reader(path, keep_dirs=3); order = list(tiles) * 2; random.Random(7).shuffle(order)
+            for zxy in order: self.assertEqual(every.tile(*zxy), tiles[zxy]); self.assertEqual(few.tile(*zxy), tiles[zxy]); self.assertLessEqual(len(few.dirs), 3)
+            self.assertEqual(len(every.dirs), 17)                               # the root and 16 leaves
+            fd = few.fd; del few
+            with self.assertRaises(OSError): os.fstat(fd)                       # closed with its last user
+
 class Encoding(unittest.TestCase):
     def test_varints_round_trip(self):
         values = [0, 1, 127, 128, 255, 16383, 16384, 2 ** 32, 2 ** 53, 355579263191]
