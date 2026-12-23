@@ -43,6 +43,7 @@ Clone the repository, then install only what your change touches:
 | Building tiles or a routing graph | Java 25 or newer (`brew install openjdk`), then `./bootstrap.sh tools` |
 | Building a search index | `osmium-tool` (`brew install osmium-tool`), then `./bootstrap.sh venv` |
 | Tile export | Node 22 and tileserver-gl ([reference](docs/reference.md#export-tiles-for-offline-devices)) |
+| The map API ([docs/api.md](docs/api.md)) | Python 3.9 or newer; heights also need Pillow, and their tests are skipped without it |
 | The containers | Docker with the compose plugin |
 
 `./bootstrap.sh fonts` fetches the map's label fonts. Without them the map stays blank.
@@ -123,7 +124,7 @@ docker compose ps        # both services should turn healthy
 docker compose down
 ```
 
-CI (`.github/workflows/container.yml`) builds both images, imports a routing graph for a small generated
+CI (`.github/workflows/container.yml`) builds the images, runs the map API's tests inside its image, imports a routing graph for a small generated
 town, brings the stack up with compose, and checks the map files, search and directions by car and on foot
 through it.
 
@@ -137,10 +138,10 @@ These are what make the project what it is. A change that breaks one needs a ver
    against a SHA-256.
 2. **No map data in git.** Tiles, indexes, graphs and extracts stay out; `.gitignore` covers the usual names.
    Run `git status` before you commit.
-3. **Few moving parts.** The server is standard-library Python. The viewer is one HTML file with no build
+3. **Few moving parts.** The servers are standard-library Python, except that the map API reads heights with Pillow. The viewer is one HTML file with no build
    step. Scripts are plain bash and Python. A new dependency has to earn its place.
-4. **Local by default.** Servers listen on `127.0.0.1` unless the user opts in, because nothing here has
-   authentication.
+4. **Local by default.** Servers listen on `127.0.0.1` unless the user opts in. The viewer has no authentication, and
+   the map API has keys but no HTTPS of its own.
 5. **Credit stays visible.** "© OpenMapTiles © OpenStreetMap contributors" must remain on the map and beside
    anything exported from it. Record new third-party code in [NOTICE.md](NOTICE.md) with its license text in
    `licenses/`.

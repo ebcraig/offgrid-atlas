@@ -1,0 +1,6 @@
+# The one package a server in this repository may use (AGENTS.md, invariant 3): it opens the terrain tiles, which are
+# WebP images. These are the wheels for the image's Python, 3.15 on Linux, amd64 and arm64. A new Python or a new Pillow
+# needs new hashes, from https://pypi.org/project/pillow/#files; the image build stops until they are here.
+pillow==13.0.0 \
+    --hash=sha256:8f36aa77f74b14a2103622b196402c71330e4e7cf4122ee45c854e9a01e0eecf \
+    --hash=sha256:4f8db54177035a2b5f717f94475b74907e12a96dc74f6d487f3966b0a4694071

@@ -1,0 +1,1084 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "offgrid-atlas map API",
+  "version": "1.0.0",
+  "description": "Map tiles, map styles, fonts and ground heights from an offgrid-atlas, for other programs. v1 only grows: addresses, options and fields can be added, and none is renamed, removed or given a new meaning, so callers must ignore fields they do not know. A breaking change becomes v2 beside it. Every answer that is not the one asked for carries an Error. All lengths and heights are in meters, and places are WGS 84 degrees."
+ },
+ "servers": [
+  {
+   "url": "/api/v1"
+  }
+ ],
+ "security": [
+  {
+   "key": []
+  }
+ ],
+ "x-street-layers": [
+  "aerodrome_label",
+  "aeroway",
+  "boundary",
+  "building",
+  "housenumber",
+  "landcover",
+  "landuse",
+  "mountain_peak",
+  "park",
+  "place",
+  "poi",
+  "transportation",
+  "transportation_name",
+  "water",
+  "water_name",
+  "waterway"
+ ],
+ "paths": {
+  "/health": {
+   "get": {
+    "summary": "Up or not",
+    "description": "The only address that needs no key. It says that the server answers, not that map data is in place.",
+    "responses": {
+     "200": {
+      "description": "It is up.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "status"
+         ],
+         "properties": {
+          "status": {
+           "const": "ok"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "security": []
+   }
+  },
+  "/info": {
+   "get": {
+    "summary": "What is in place",
+    "description": "Any key may ask. streets or terrain is null while its file is missing.",
+    "parameters": [
+     {
+      "name": "base",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "/api/v1"
+      },
+      "description": "What the addresses inside the answer start with, a web address or a path. Browsers must not hold a key, so a web app passes its own address here and forwards those requests with its key. MapLibre needs a full address, such as https://example.net/maps."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Data versions, zooms, coverage, credits and limits.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Info"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "The request makes no sense. The message says why.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "No key, or one that is not known here.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "A fault in the server.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "The map data, or the list of keys, cannot be used right now.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/openapi.json": {
+   "get": {
+    "summary": "This document",
+    "description": "Any key may ask.",
+    "responses": {
+     "200": {
+      "description": "The contract this server keeps.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "No key, or one that is not known here.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "A fault in the server.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "The map data, or the list of keys, cannot be used right now.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/tiles/streets/{z}/{x}/{y}": {
+   "get": {
+    "summary": "One street tile",
+    "description": "A Mapbox Vector Tile in the OpenMapTiles layout, https://openmaptiles.org/schema/. x-street-layers in this document lists the layers. The map has to show the credit from /info.",
+    "x-permission": "tiles",
+    "parameters": [
+     {
+      "name": "z",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "description": "Zoom."
+     },
+     {
+      "name": "x",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 0
+      }
+     },
+     {
+      "name": "y",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 0
+      }
+     },
+     {
+      "name": "v",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The data version, from /info or a style. An address with the current version can be kept for a year. Without it, or with an old one, the answer is current but has to be checked each time (ETag)."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The tile.",
+      "content": {
+       "application/x-protobuf": {}
+      }
+     },
+     "204": {
+      "description": "The map is empty here."
+     },
+     "304": {
+      "description": "Unchanged since the ETag you sent."
+     },
+     "401": {
+      "description": "No key, or one that is not known here.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key does not have this permission.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Nothing at this address.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "A fault in the server.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "The map data, or the list of keys, cannot be used right now.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/tiles/terrain/{z}/{x}/{y}": {
+   "get": {
+    "summary": "One terrain tile",
+    "description": "Elevation as a 512 x 512 image. Height = red * 256 + green + blue / 256 - 32768 (Terrarium encoding; MapLibre reads it as raster-dem). 404 where there is no terrain. The map has to show the credit from /info.",
+    "x-permission": "tiles",
+    "parameters": [
+     {
+      "name": "z",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "description": "Zoom."
+     },
+     {
+      "name": "x",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 0
+      }
+     },
+     {
+      "name": "y",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 0
+      }
+     },
+     {
+      "name": "v",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The data version, from /info or a style. An address with the current version can be kept for a year. Without it, or with an old one, the answer is current but has to be checked each time (ETag)."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The tile.",
+      "content": {
+       "image/webp": {}
+      }
+     },
+     "304": {
+      "description": "Unchanged since the ETag you sent."
+     },
+     "401": {
+      "description": "No key, or one that is not known here.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key does not have this permission.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Nothing at this address.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "A fault in the server.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "The map data, or the list of keys, cannot be used right now.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/styles/{name}": {
+   "get": {
+    "summary": "A ready map look",
+    "description": "A MapLibre style for the street tiles, with the credit in it. It uses no icons, so there is no sprite.",
+    "x-permission": "tiles",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "enum": [
+        "light",
+        "dark"
+       ]
+      }
+     },
+     {
+      "name": "base",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "/api/v1"
+      },
+      "description": "What the addresses inside the style start with, a web address or a path. Browsers must not hold a key, so a web app passes its own address here and forwards those requests with its key. MapLibre needs a full address, such as https://example.net/maps."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The style.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "version",
+          "sources",
+          "glyphs",
+          "layers"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "The request makes no sense. The message says why.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "No key, or one that is not known here.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key does not have this permission.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Nothing at this address.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "A fault in the server.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "The map data, or the list of keys, cannot be used right now.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/fonts/{name}/{range}.pbf": {
+   "get": {
+    "summary": "Letters for map labels",
+    "description": "Signed-distance-field glyphs, 256 characters at a time, as MapLibre asks for them.",
+    "x-permission": "tiles",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "enum": [
+        "Noto Sans Regular",
+        "Noto Sans Bold",
+        "Noto Sans Italic"
+       ]
+      }
+     },
+     {
+      "name": "range",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^\\d+-\\d+$"
+      },
+      "description": "Such as 0-255."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The glyphs.",
+      "content": {
+       "application/x-protobuf": {}
+      }
+     },
+     "304": {
+      "description": "Unchanged since the ETag you sent."
+     },
+     "401": {
+      "description": "No key, or one that is not known here.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key does not have this permission.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Nothing at this address.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "A fault in the server.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "The map data, or the list of keys, cannot be used right now.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/heights/points": {
+   "post": {
+    "summary": "Ground height at places",
+    "description": "Places travel in the body, not the address, so that they stay out of logs.",
+    "x-permission": "heights",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "points"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "points": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1000,
+          "items": {
+           "$ref": "#/components/schemas/Place"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "One height for each place, in the same order.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Heights"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "The request makes no sense. The message says why.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "No key, or one that is not known here.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key does not have this permission.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "411": {
+      "description": "The request body has no Content-Length.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "The request body is over 128 KB.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "A fault in the server.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "The map data, or the list of keys, cannot be used right now.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/heights/line": {
+   "post": {
+    "summary": "Ground heights along a line",
+    "description": "Great-circle legs between the places. Every corner is a sample, and samples are never further apart than step_m.",
+    "x-permission": "heights",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "line"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "line": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 100,
+          "items": {
+           "$ref": "#/components/schemas/Place"
+          },
+          "description": "At most 500 km in all."
+         },
+         "step_m": {
+          "type": "number",
+          "minimum": 5,
+          "maximum": 1000,
+          "default": 15
+         },
+         "max_points": {
+          "type": "integer",
+          "minimum": 200,
+          "description": "Return at most this many samples: the ends, the corners, and the highest and lowest ground of each stretch. For drawing. To decide whether something clears the ground, use every sample."
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The profile.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Line"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "The request makes no sense. The message says why.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "No key, or one that is not known here.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key does not have this permission.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "411": {
+      "description": "The request body has no Content-Length.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "The request body is over 128 KB.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "A fault in the server.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "The map data, or the list of keys, cannot be used right now.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "key": {
+    "type": "http",
+    "scheme": "bearer",
+    "description": "One key per app, made by api/keys.py on the server."
+   }
+  },
+  "schemas": {
+   "Error": {
+    "type": "object",
+    "required": [
+     "error"
+    ],
+    "properties": {
+     "error": {
+      "type": "object",
+      "required": [
+       "code",
+       "message"
+      ],
+      "properties": {
+       "code": {
+        "type": "string",
+        "description": "For programs: unknown_key, not_permitted, not_found, wrong_method, no_tile, no_font, bad_request, too_long, no_length, too_large, no_data, no_heights, no_keys, busy or internal."
+       },
+       "message": {
+        "type": "string",
+        "description": "For people. The wording can change."
+       }
+      }
+     }
+    }
+   },
+   "Place": {
+    "type": "object",
+    "required": [
+     "lat",
+     "lon"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "lat": {
+      "type": "number",
+      "minimum": -90,
+      "maximum": 90
+     },
+     "lon": {
+      "type": "number",
+      "minimum": -180,
+      "maximum": 180
+     }
+    }
+   },
+   "Heights": {
+    "type": "object",
+    "required": [
+     "heights_m",
+     "resolution_m"
+    ],
+    "properties": {
+     "heights_m": {
+      "type": "array",
+      "items": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "description": "Meters above sea level; null where there is no terrain data."
+     },
+     "resolution_m": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Ground distance per pixel of the coarsest tile used."
+     }
+    }
+   },
+   "Line": {
+    "type": "object",
+    "required": [
+     "length_m",
+     "corners_m",
+     "distances_m",
+     "heights_m",
+     "samples",
+     "resolution_m"
+    ],
+    "properties": {
+     "length_m": {
+      "type": "number"
+     },
+     "corners_m": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "description": "How far along the line each place of the request is."
+     },
+     "distances_m": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      }
+     },
+     "heights_m": {
+      "type": "array",
+      "items": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "description": "One for each distance; null where there is no terrain data."
+     },
+     "samples": {
+      "type": "integer",
+      "description": "How many were measured, before max_points."
+     },
+     "resolution_m": {
+      "type": [
+       "number",
+       "null"
+      ]
+     }
+    }
+   },
+   "Tiles": {
+    "type": [
+     "object",
+     "null"
+    ],
+    "required": [
+     "version",
+     "min_zoom",
+     "max_zoom",
+     "bounds",
+     "tiles",
+     "credit"
+    ],
+    "properties": {
+     "version": {
+      "type": "string"
+     },
+     "min_zoom": {
+      "type": "integer"
+     },
+     "max_zoom": {
+      "type": "integer"
+     },
+     "bounds": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "description": "West, south, east, north."
+     },
+     "tiles": {
+      "type": "string",
+      "description": "Address template with the data version in it."
+     },
+     "credit": {
+      "type": "string",
+      "description": "HTML that has to stay visible on the map."
+     },
+     "encoding": {
+      "type": "string"
+     },
+     "tile_size": {
+      "type": "integer"
+     }
+    }
+   },
+   "Info": {
+    "type": "object",
+    "required": [
+     "api",
+     "key",
+     "streets",
+     "terrain",
+     "limits"
+    ],
+    "properties": {
+     "api": {
+      "const": "v1"
+     },
+     "key": {
+      "type": "object",
+      "required": [
+       "app",
+       "id",
+       "permissions"
+      ],
+      "properties": {
+       "app": {
+        "type": "string"
+       },
+       "id": {
+        "type": "string"
+       },
+       "permissions": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "streets": {
+      "$ref": "#/components/schemas/Tiles"
+     },
+     "terrain": {
+      "$ref": "#/components/schemas/Tiles"
+     },
+     "limits": {
+      "type": "object",
+      "required": [
+       "points",
+       "line_corners",
+       "line_m",
+       "step_m"
+      ],
+      "properties": {
+       "points": {
+        "type": "integer"
+       },
+       "line_corners": {
+        "type": "integer"
+       },
+       "line_m": {
+        "type": "integer"
+       },
+       "step_m": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

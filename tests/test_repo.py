@@ -5,7 +5,8 @@ from helpers import REPO, read
 def exists(*parts): return os.path.exists(os.path.join(REPO, *parts))
 def urls(text): return set(re.findall(r'https?://[^\s\'"<>)\\`]+', text))
 SHELL = ['bootstrap.sh', 'routing/entrypoint.sh'] + sorted(os.path.relpath(p, REPO) for p in glob.glob(os.path.join(REPO, 'scripts', '*.sh')))
-PYTHON = sorted(os.path.relpath(p, REPO) for p in glob.glob(os.path.join(REPO, 'scripts', '*.py')) + glob.glob(os.path.join(REPO, 'tests', '*.py')))
+PYTHON = sorted(os.path.relpath(p, REPO) for folder in ('scripts', 'api', 'tests') for p in glob.glob(os.path.join(REPO, folder, '*.py')))
+API_DOCKERFILE = os.path.join('api', 'Dockerfile')
 
 class Syntax(unittest.TestCase):
     @unittest.skipUnless(shutil.which('bash'), 'bash is not installed')
@@ -18,7 +19,7 @@ class Syntax(unittest.TestCase):
         for path in PYTHON: compile(read(path), path, 'exec')
 
     @unittest.skipUnless(hasattr(sys, 'stdlib_module_names'), 'needs Python 3.10 to list the standard library')
-    def test_only_the_index_builder_needs_packages(self):
+    def test_only_the_index_builder_and_the_api_heights_need_packages(self):
         ours = {os.path.basename(p)[:-3] for p in PYTHON} | {'helpers'}
         for path in PYTHON:
             if path == os.path.join('scripts', 'build-search.py'): continue
@@ -26,7 +27,12 @@ class Syntax(unittest.TestCase):
             for node in ast.walk(ast.parse(read(path))):
                 if isinstance(node, ast.Import): names |= {a.name.split('.')[0] for a in node.names}
                 elif isinstance(node, ast.ImportFrom) and not node.level: names.add(node.module.split('.')[0])
-            self.assertEqual(names - set(sys.stdlib_module_names) - ours, set(), path)
+            # The API may use Pillow, and nothing else may (AGENTS.md, invariant 3). The key tool runs on the host, so not there either.
+            extra = {'PIL'} if path in (os.path.join('api', 'heights.py'), os.path.join('api', 'server.py')) else set()
+            self.assertEqual(names - set(sys.stdlib_module_names) - ours, extra, path)
+
+    def test_the_viewer_has_nothing_to_do_with_the_api(self):
+        for path in ('Dockerfile', '.dockerignore', os.path.join('scripts', 'range_server.py')): self.assertNotRegex(read(path), r'(?i)pillow|requirements\.txt|pip install|\bapi/', path)
 
 class Offline(unittest.TestCase):
     """Nothing the browser or the servers load may come from another machine."""
@@ -86,15 +92,20 @@ class Downloads(unittest.TestCase):
         for url in self.pinned: self.assertRegex(url, r'/v?\d+\.\d+', url)
 
     def test_dockerfiles_use_the_same_pins(self):
-        for path in ('Dockerfile', os.path.join('routing', 'Dockerfile')):
+        for path in ('Dockerfile', os.path.join('routing', 'Dockerfile'), API_DOCKERFILE):
             adds = re.findall(r'ADD --checksum=sha256:([0-9a-f]{64}) \\\n\s+(https://\S+)', read(path))
             self.assertEqual(len(adds), 1, path)
             for digest, url in adds: self.assertEqual(self.pinned.get(url), digest, f'{path}: {url}')
 
     def test_base_images_name_a_version(self):
-        for path in ('Dockerfile', os.path.join('routing', 'Dockerfile')):
+        for path in ('Dockerfile', os.path.join('routing', 'Dockerfile'), API_DOCKERFILE):
             images = re.findall(r'^FROM (\S+)', read(path), re.M); self.assertEqual(len(images), 2, path)
             for image in images: self.assertRegex(image, r':\d', f'{path}: {image}')
+
+    def test_the_api_package_is_pinned_and_checked(self):
+        lines = ' '.join(line for line in read('api', 'requirements.txt').replace('\\\n', ' ').splitlines() if line and not line.startswith('#'))
+        self.assertRegex(lines, r'^pillow==\d+\.\d+\.\d+( +--hash=sha256:[0-9a-f]{64}){2}$')
+        self.assertRegex(read(API_DOCKERFILE), r'pip install [^\n]*--no-deps [^\n]*--only-binary :all: --require-hashes -r api/requirements\.txt'); self.assertEqual(read(API_DOCKERFILE).count('pip install'), 1)
 
 class Containers(unittest.TestCase):
     def setUp(self):
@@ -118,6 +129,15 @@ class Containers(unittest.TestCase):
                 self.assertTrue(self.watched(src + 'x' if src.endswith('/') else src), f'{src} does not trigger the workflow')
         for path in ('Dockerfile', '.dockerignore', 'compose.yaml', '.github/workflows/container.yml'): self.assertTrue(self.watched(path), path)
 
+    def test_api_image_files_are_in_all_three_lists(self):
+        copied = [src for line in re.findall(r'^COPY (?!--from)(.+)$', read(API_DOCKERFILE), re.M) for src in line.split()[:-1]]
+        allowed = [line[1:] for line in read('api', 'Dockerfile.dockerignore').splitlines() if line.startswith('!')]
+        self.assertEqual(sorted(copied), sorted(allowed)); self.assertEqual(read('api', 'Dockerfile.dockerignore').splitlines()[1], '*')
+        for src in copied:
+            self.assertTrue(exists(src), src)
+            if src not in ('LICENSE', 'NOTICE.md', 'DATA.md', 'licenses/'): self.assertTrue(self.watched(src), f'{src} does not trigger the workflow')
+        for path in (API_DOCKERFILE, 'api/Dockerfile.dockerignore', 'tests/test_api.py', 'tests/helpers.py'): self.assertTrue(self.watched(path), path)
+
     def test_routing_image_files_are_in_all_three_lists(self):
         copied = [src for line in re.findall(r'^COPY (?!--from)(.+)$', read('routing', 'Dockerfile'), re.M) for src in line.split()[:-1]]
         allowed = [line[1:] for line in read('routing', '.dockerignore').splitlines() if line.startswith('!')]
@@ -134,10 +154,14 @@ class Containers(unittest.TestCase):
 
     def test_nothing_is_published_beyond_this_machine(self):
         compose = read('compose.yaml'); ports = re.findall(r'^\s+- "([^"]*:\d+)"$', compose, re.M); mounts = re.findall(r'^\s+- "([^"]*:/data[^"]*)"$', compose, re.M)
-        self.assertEqual(len(ports), 1); self.assertTrue(ports[0].startswith('127.0.0.1:'), ports)
-        self.assertEqual(len(mounts), 2); self.assertTrue(all(m.endswith(':/data:ro') for m in mounts), mounts)
-        self.assertIn("os.environ.get('HOST', '127.0.0.1')", read('scripts', 'range_server.py'))
-        for path in ('Dockerfile', os.path.join('routing', 'Dockerfile')): self.assertRegex(read(path), r'(?m)^USER nobody$')
+        self.assertEqual(len(ports), 2); self.assertTrue(all(p.startswith('127.0.0.1:') for p in ports), ports)
+        self.assertEqual(len(mounts), 3); self.assertTrue(all(m.endswith(':/data:ro') for m in mounts), mounts)
+        for path in (('scripts', 'range_server.py'), ('api', 'server.py')): self.assertIn("os.environ.get('HOST', '127.0.0.1')", read(*path))
+        for path in ('Dockerfile', os.path.join('routing', 'Dockerfile'), API_DOCKERFILE): self.assertRegex(read(path), r'(?m)^USER nobody$')
+
+    def test_the_api_is_opt_in_and_gets_the_key_folder_read_only(self):
+        service = re.search(r'(?ms)^  api:\n(.+?)(?=^  \w|\Z)', read('compose.yaml')).group(1)
+        for line in ('profiles: [api]', '- "${ATLAS_KEYS:-./keys}:/keys:ro"', 'read_only: true', 'cap_drop: [ALL]'): self.assertIn(line, service)
 
 @unittest.skipUnless(shutil.which('git') and exists('.git'), 'not a git checkout')
 class Git(unittest.TestCase):
@@ -146,18 +170,18 @@ class Git(unittest.TestCase):
     def test_map_data_cannot_be_committed_by_accident(self):
         # Folders are named themselves, not a file inside: in a working checkout they are often links to another disk.
         for path in ('us.pmtiles', 'us-latest.osm.pbf', 'terrain.pmtiles', 'terrain-z12.pmtiles', 'terrain.pmtiles.part', 'terrain-z12.pmtiles.part.json', 'search/places.sqlite',
-                     'routing/graph-us', 'tools', 'data', 'dist', 'style/fonts', 'style/fonts.zip', 'scripts/__pycache__/x.pyc'):
+                     'routing/graph-us', 'tools', 'data', 'dist', 'keys', 'keys/keys.json', 'style/fonts', 'style/fonts.zip', 'scripts/__pycache__/x.pyc'):
             r = self.git('check-ignore', '-q', '--no-index', path); self.assertEqual(r.returncode, 0, f'{path} is not ignored {r.stderr}')
 
     def test_no_data_or_tools_are_tracked(self):
         tracked = self.git('ls-files').stdout.splitlines(); self.assertGreater(len(tracked), 30)
         for path in tracked:
-            self.assertNotRegex(path, r'\.(pmtiles|pbf|sqlite|jar|mbtiles|zip)$|^(tools|data|dist)/|^style/fonts/|^routing/graph-us/', path)
+            self.assertNotRegex(path, r'\.(pmtiles|pbf|sqlite|jar|mbtiles|zip)$|^(tools|data|dist|keys)/|^style/fonts/|^routing/graph-us/', path)
             self.assertLess(os.path.getsize(os.path.join(REPO, path)), 2 << 20, f'{path} is over 2 MB')
 
 class Docs(unittest.TestCase):
     """Links between the documents, and from them to files and images, lead somewhere."""
-    PAGES = ['README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'DATA.md', 'NOTICE.md', 'SECURITY.md', os.path.join('docs', 'reference.md')]
+    PAGES = ['README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'DATA.md', 'NOTICE.md', 'SECURITY.md', os.path.join('docs', 'reference.md'), os.path.join('docs', 'api.md')]
 
     @staticmethod
     def anchors(text):

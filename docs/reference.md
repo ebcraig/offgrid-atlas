@@ -22,6 +22,7 @@ Dockerfile                   the viewer image: browser map, search API, /route p
 routing/
   Dockerfile, entrypoint.sh  the routing image: GraphHopper 11.1
   config.yml                 GraphHopper profiles (car, foot), used with and without Docker
+api/                         the map API for other programs: server, heights, keys, contract, image (docs/api.md)
 scripts/
   view.sh, range_server.py   the viewer server on http://localhost:8765 (static files, /search, /route, /terrain, /status)
   searchlib.py               query normalization and ranking, shared by the index builder and the server
@@ -52,14 +53,16 @@ tools/, data/, style/fonts/  downloaded tools, Planetiler inputs and scratch spa
 
 ## The containers
 
-`docker compose up -d` starts two containers and publishes one port, `127.0.0.1:8765`:
+`docker compose up -d` starts two containers and publishes one port, `127.0.0.1:8765`. A third, the
+[map API](api.md) on `127.0.0.1:8766`, starts only with `docker compose --profile api up -d`:
 
 | Service | Image | What it does |
 | --- | --- | --- |
 | `atlas` | `ghcr.io/ebcraig/offgrid-atlas` | the browser map, the search API and the `/route` proxy |
 | `routing` | `ghcr.io/ebcraig/offgrid-atlas-routing` | GraphHopper 11.1, car and foot; reachable only by `atlas` |
+| `api` (optional) | `ghcr.io/ebcraig/offgrid-atlas-api` | tiles, styles and heights for other programs, with a key for each |
 
-Neither image holds map data. Both mount one data folder read-only at `/data` and run as an unprivileged user:
+No image holds map data. All mount one data folder read-only at `/data` and run as an unprivileged user:
 
 ```
 /data/us.pmtiles                 the street map
@@ -272,6 +275,9 @@ PATH=/opt/homebrew/opt/node@22/bin:$PATH npm install -g tileserver-gl
 `style/fonts/`.
 
 ## The local API
+
+This is what the viewer uses. It has no keys and may change with the viewer. Other programs should use the
+[map API](api.md), which has both keys and a stable contract.
 
 The viewer server (`scripts/range_server.py`, port 8765) answers three JSON routes and one tile route beside the
 static files.

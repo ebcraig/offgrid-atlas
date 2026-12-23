@@ -143,6 +143,9 @@ machine. The scripts were built and tested on macOS; the containers are built an
 
 The line under the search box says which parts are running, so if search or directions are off, it tells you.
 
+**Your other programs can use it too.** An optional map API hands out tiles, map styles and ground heights, with a key
+for each app: [docs/api.md](docs/api.md).
+
 ## Contribute
 
 This project is small on purpose: a few hundred lines of glue that make

@@ -11,6 +11,8 @@
 #   routing/graph-us/         the routing graph      optional: turns directions on
 #
 # DATA.md says where to get them. Nothing here is reachable from outside your own machine.
+#
+#   docker compose --profile api up -d      also starts the map API for other programs (docs/api.md)
 services:
   # The browser map, the search API and the /route proxy.
   atlas:
@@ -34,4 +36,24 @@ services:
       - "${ATLAS_DATA:-.}:/data:ro"
     environment:
       HEAP: "${ROUTING_HEAP:-2g}"
+    restart: unless-stopped
+
+  # Tiles, styles and ground heights for other programs, each with its own key. Off unless asked for: --profile api.
+  # It needs a key list first: python3 api/keys.py add NAME --scopes tiles,heights --out FILE
+  api:
+    profiles: [api]
+    image: ghcr.io/ebcraig/offgrid-atlas-api:latest
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    pull_policy: missing
+    ports:
+      - "127.0.0.1:${ATLAS_API_PORT:-8766}:8766"
+    volumes:
+      - "${ATLAS_DATA:-.}:/data:ro"
+      # The folder, not the file: a changed list is a new file, and a container keeps seeing the old one of a single file.
+      - "${ATLAS_KEYS:-./keys}:/keys:ro"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped

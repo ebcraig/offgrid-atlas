@@ -6,6 +6,7 @@
 /terrain*.pmtiles
 /terrain*.pmtiles.part*
 /data
+/keys
 /tools
 /dist
 /style/fonts
