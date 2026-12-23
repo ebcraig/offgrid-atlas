@@ -3,7 +3,7 @@
 Format: https://github.com/protomaps/PMTiles/blob/main/spec/v3/spec.md. A 127-byte header, a root directory in
 the first 16 KB, then tile data, metadata and leaf directories at offsets the header names. A directory is four
 columns of varints (tile id deltas, run lengths, lengths, offsets), gzipped. Tile ids follow a Hilbert curve."""
-import gzip, json, os, struct, threading
+import collections, gzip, json, os, struct, threading
 
 HEADER_LEN, ROOT_MAX = 127, 16384
 TILE_TYPES = {1: 'application/x-protobuf', 2: 'image/png', 3: 'image/jpeg', 4: 'image/webp', 5: 'image/avif'}
@@ -82,9 +82,11 @@ def find(entries, ids, tid):
     return e if e[1] == 0 or tid < e[0] + e[1] else None
 
 class Reader:
-    """Random access to the tiles of a local archive. Safe to share between threads."""
-    def __init__(self, path):
-        self.fd = os.open(path, os.O_RDONLY); self.lock = threading.Lock(); self.dirs = {}
+    """Random access to the tiles of a local archive. Safe to share between threads.
+    Parsed directories stay in memory: all of them, or the `keep_dirs` used last. A US street map has about 1,100, each
+    most of a megabyte once parsed, so a server that reads one needs the limit; terrain archives have a few dozen."""
+    def __init__(self, path, keep_dirs=None):
+        self.fd = os.open(path, os.O_RDONLY); self.lock = threading.Lock(); self.dirs = collections.OrderedDict(); self.keep_dirs = keep_dirs
         self.header = parse_header(os.pread(self.fd, HEADER_LEN, 0))
         self.content_type = TILE_TYPES.get(self.header['tile_type'], 'application/octet-stream')
     def _dir(self, offset, length):
@@ -92,7 +94,11 @@ class Reader:
             if offset not in self.dirs:
                 entries = parse_directory(os.pread(self.fd, length, offset), self.header['internal_compression'])
                 self.dirs[offset] = (entries, [e[0] for e in entries])
-            return self.dirs[offset]
+                if self.keep_dirs and len(self.dirs) > self.keep_dirs: self.dirs.popitem(last=False)
+            self.dirs.move_to_end(offset); return self.dirs[offset]
+    def __del__(self):
+        # A replaced archive keeps its disk space until the last open file on it is closed.
+        if hasattr(self, 'fd'): os.close(self.fd)
     def metadata(self):
         raw = os.pread(self.fd, self.header['metadata_length'], self.header['metadata_offset'])
         return json.loads(gzip.decompress(raw) if self.header['internal_compression'] == 2 else raw or b'{}')
